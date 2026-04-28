@@ -1,0 +1,18 @@
+<?php
+// local/studyquestai/db/tasks.php
+// Registers Moodle scheduled tasks for the StudyQuest AI plugin.
+
+defined('MOODLE_INTERNAL') || die();
+
+$tasks = [
+    [
+        'classname'   => '\local_studyquestai\task\sync_data',
+        'blocking'    => 0,
+        'minute'      => '0',
+        'hour'        => '2',      // 2 AM daily
+        'day'         => '*',
+        'month'       => '*',
+        'dayofweek'   => '*',
+        'disabled'    => 0,
+    ],
+];

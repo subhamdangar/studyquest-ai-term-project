@@ -1,0 +1,57 @@
+version: '3.8'
+
+services:
+  moodle:
+    image: bitnami/moodle:4.3.0
+    ports:
+      - "8080:8080"
+      - "8443:8443"
+    environment:
+      - MOODLE_DATABASE_HOST=mariadb
+      - MOODLE_DATABASE_PORT_NUMBER=3306
+      - MOODLE_DATABASE_USER=moodle_user
+      - MOODLE_DATABASE_PASSWORD=moodle_pass
+      - MOODLE_DATABASE_NAME=moodle_db
+      - MOODLE_USERNAME=admin
+      - MOODLE_PASSWORD=Admin1234!
+      - MOODLE_EMAIL=admin@moodle.com
+      - MOODLE_SITE_NAME=AI Learning Platform
+    volumes:
+      - moodle_data:/bitnami/moodle
+      - moodle_datadir:/bitnami/moodledata
+      - ./moodle-plugin/ai_folder_assistant:/bitnami/moodle/local/ai_folder_assistant
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mariadb:
+    image: mariadb:10.11
+    environment:
+      - MYSQL_ROOT_PASSWORD=root_pass
+      - MYSQL_DATABASE=moodle_db
+      - MYSQL_USER=moodle_user
+      - MYSQL_PASSWORD=moodle_pass
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot_pass"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  ai_backend:
+    build: ./ai_backend
+    ports:
+      - "5001:5001"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+    volumes:
+      - ./ai_backend:/app
+    restart: unless-stopped
+
+volumes:
+  moodle_data:
+  moodle_datadir:
+  mariadb_data:

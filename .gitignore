@@ -1,0 +1,10 @@
+# Moodle data directory (large runtime files)
+moodle_data/
+moodle_custom/
+
+# Docker volumes / runtime artifacts
+*.log
+*.tmp
+
+# macOS
+.DS_Store
