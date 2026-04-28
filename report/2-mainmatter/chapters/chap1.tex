@@ -1,0 +1,45 @@
+\chapter{Introduction}
+
+\section{Background and Motivation}
+In recent years, AI tools like ChatGPT and Gemini have become very popular among university students. Many students use these tools to summarise course readings, get explanations for difficult topics, and generate practice questions. Most universities, however, have not yet integrated these tools into their existing platforms in a way that is easy or natural for students to use.
+
+At FLAME University, and at most other universities, the main digital platform students use every day is Moodle. Lecture slides, readings, assignments, and grades are all stored in Moodle. Students check it regularly. But Moodle offers no AI study help. When a student wants AI assistance for a topic from a lecture PDF uploaded to Moodle, they must leave Moodle, open a separate tab with ChatGPT or Gemini, download or copy the relevant file, paste it into the AI tool, wait for the response, and then return to Moodle. Each step is small, but together they take considerable time and effort. For many students, this is enough to make AI assistance feel more trouble than it is worth.
+
+Research on technology adoption has consistently shown that people are much less likely to use a tool if it requires extra steps or effort, even when they know the tool could be helpful (Davis, 1989; Venkatesh et al., 2003). The simpler something is to use, the more likely people are to use it (Fogg, 2009). This is the core principle behind StudyQuest AI. If AI study help is already inside the platform students are already using, there is nothing extra to open, nothing to copy and paste, and no platform switching required. Usage should increase as a result.
+
+There is also a second problem this project addresses. Professors who upload course materials to Moodle currently have very little visibility into how students are engaging with those materials. They can see when assignments are submitted, but they have no easy way to know which topics students are finding difficult, or which students may be falling behind. Research in learning analytics has shown that giving teachers access to real-time information about student performance can help them respond earlier and support students more effectively (Verbert et al., 2013; Siemens, 2012). StudyQuest AI addresses this through an analytics dashboard that shows professors topic-level quiz results and individual student performance over time.
+
+\section{The Studyquest AI System}
+StudyQuest AI is a Moodle plugin that I designed and built from scratch as the main technical contribution of this graduation project. It works in two ways: one for students and one for professors.
+
+On the student side, when a professor enables the AI feature for a specific course topic, the system automatically creates two things from the PDF uploaded to that topic: a set of study notes and a ten-question multiple-choice quiz. The notes are created by Google Gemini 2.5 Flash using a structured prompt that produces explanations, examples, and memory tips for the key ideas in the document. The quiz is generated in structured format and added directly into Moodle as a native quiz activity.
+
+Students see these through an opt-in screen. When a student visits a topic where the AI feature is enabled, they are shown a message asking whether they would like to access the AI-generated content. They can say yes or no, and can change their preference at any time. This choice is deliberate. AI help should be easy to access, but it should not be forced on anyone.
+
+On the professor side, there is a simple on/off toggle inside every topic folder in Moodle. Professors can preview the generated notes and quiz before any students see them. The analytics dashboard shows two charts: one showing average quiz scores by topic, sorted from lowest to highest so professors can immediately see which topics need attention, and one showing individual student scores across all AI-enabled topics over time.
+
+\section{Research Questions and Hypotheses}
+This project is guided by two research questions taken from the approved FLAME University IRB application for this study:
+
+\begin{quote}\textit{RQ1: How does the convenience of AI-integrated learning assistance, embedded within an existing learning management system, affect student engagement with studying material compared to using external AI tools?}\end{quote}
+\begin{quote}\textit{RQ2: How does providing professors with an integrated analytics dashboard affect their ability to monitor and respond to student learning patterns?}\end{quote}
+Four hypotheses guide the empirical part of this project:
+
+\begin{quote}\textit{H1: Students with access to AI help inside Moodle are more likely to use AI for studying than those who have to use outside tools, because switching platforms takes extra effort.}\end{quote}
+\begin{quote}\textit{H2: Professors feel more comfortable with AI content that is built into their course and controlled by them, compared to students using general AI tools on their own.}\end{quote}
+\begin{quote}\textit{H3: The opt-in design makes students feel more in control and more willing to engage with AI-generated content.}\end{quote}
+\begin{quote}\textit{H4: Professors find the integrated analytics dashboard useful for seeing which topics students struggle with and for adjusting their teaching accordingly.}\end{quote}
+\section{Research Contributions}
+This project makes four contributions to the field of educational technology and AI in learning.
+
+First, it provides a fully working Moodle plugin, StudyQuest AI, that generates AI study notes and practice quizzes from professor-uploaded PDFs and delivers them inside Moodle through a student opt-in interface. This is original software built for this project.
+
+Second, it provides a two-chart analytics dashboard that gives professors topic-level performance data and individual student learning progress over time, all from within Moodle.
+
+Third, it contributes a qualitative study examining convenience as the key factor separating in-platform AI use from external AI use in a student learning context.
+
+Fourth, it contributes evidence on how students and professors react to embedded AI assistance. This includes an unexpected finding: both groups tend to trust AI content more when it is clearly derived from specific course material rather than from general internet knowledge. This is referred to in this report as the grounding effect.
+
+\section{Chapter Outline}
+Chapter 2 reviews the relevant research literature, covering AI in education, how students use learning management systems, technology adoption theory, learning analytics, and trust in AI content. Chapter 3 describes how the StudyQuest AI system was designed and built, including the technical architecture, the AI content generation process, the student interface, and the professor dashboard. Chapter 4 covers the methodology, who I interviewed, how I ran the sessions, what I did with the recordings and transcripts, and the ethical steps I followed throughout. Chapter 5 presents the findings from all nineteen interviews and fifteen survey responses, organised by theme. Chapter 6 discusses what these findings mean in relation to the hypotheses and existing research. Chapter 7 covers limitations, directions for future research, and a final conclusion.
+

@@ -1,0 +1,60 @@
+% Fix xcolor option clash: cls loads xcolor twice (plain + usenames,svgnames)
+% PassOptionsToPackage must appear before \documentclass
+\PassOptionsToPackage{usenames,svgnames}{xcolor}
+
+\documentclass[btech,smplmath]{flamedissertation}
+
+% ── Dissertation metadata ─────────────────────────────────────────────────
+\dissertationDepartment      {School of Computing and Data Sciences}
+\dissertationAuthorName      {Kriti Rai}
+\dissertationDegree          {Bachelor of Science}
+\dissertationTitle           {StudyQuest AI: Evaluating Convenience of Integrated AI-Assisted Learning in Moodle}
+\dissertationMonth           {April}
+\dissertationYear            {2026}
+\dissertationCertificateDate {April 2026}
+\dissertationType            {Graduation Project}
+\dissertationGuides          {Professor Chiranjoy Chattopadhyay}
+
+% graphicx, inputenc, csquotes already loaded by flamedissertation.sty
+% hyperref is only auto-loaded by cls in dev/zdraft mode — add it explicitly
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=black, citecolor=black, urlcolor=blue}
+% Fix: hyperref redefines \MakeUppercase to call \MakeUppercaseUnsupportedInPdfStrings
+% in PDF-string context. The KOMA template uses \MakeUppercase in headers/TOC.
+% This makes hyperref treat \MakeUppercase as a pass-through in bookmark strings.
+\makeatletter
+\pdfstringdefDisableCommands{\let\MakeUppercase\@firstofone}
+\makeatother
+
+\begin{document}
+
+% ── Prematter (cover + certificate) ──────────────────────────────────────
+\prematter
+    \printCertificate
+    \input{0-prematter/ai-declaration}
+
+% ── Front matter (acknowledgements + abstract + TOC) ─────────────────────
+\begin{FrontMatter}
+    \printGlossaryAndAbbreviations
+\end{FrontMatter}
+
+% ── Main matter (chapters) ────────────────────────────────────────────────
+\begin{MainMatter}
+    \input{2-mainmatter/chapters/chap1}
+    \input{2-mainmatter/chapters/chap2}
+    \input{2-mainmatter/chapters/chap3}
+    \input{2-mainmatter/chapters/chap4}
+    \input{2-mainmatter/chapters/chap5}
+    \input{2-mainmatter/chapters/chap6}
+    \input{2-mainmatter/chapters/chap7}
+
+    \appendix
+    \input{2-mainmatter/appendices/appn-transcriptions}
+\end{MainMatter}
+
+% ── Back matter (bibliography) ────────────────────────────────────────────
+\begin{BackMatter}
+    \printBibliographyReferences{references.bib}
+\end{BackMatter}
+
+\end{document}

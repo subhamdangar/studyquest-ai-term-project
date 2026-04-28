@@ -1,0 +1,64 @@
+\chapter{System Design and Implementation}
+
+\section{System Overview and Architecture}
+StudyQuest AI is a local Moodle plugin I built for FLAME University. It has three parts: the plugin itself, which manages the interface and data inside Moodle; an AI backend server that handles generating the notes and quizzes from uploaded PDFs; and a shared database that keeps track of which folders have AI content enabled and which students have opted in.
+
+I ran everything through Docker so the setup stays fully self-contained. All three components are packaged together, behave the same on any machine, and the whole thing starts with one command. There are three containers: one for Moodle and its web server, one for the MariaDB database, and one for the Flask-based AI backend that connects to the Google Gemini API.
+
+The plugin is PHP-based. To get the professor and student panels to appear inside course folder pages, I hooked into the before-footer event, which let me slot in the functionality without modifying any of Moodle's existing code. I also set up two custom database tables: studyquestai\_folder for tracking which folders have AI turned on, and studyquestai\_optin for storing each student's individual opt-in decision.
+
+
+\section{AI Content Generation Pipeline}
+When a professor enables AI for a folder, a seven-step process kicks off in the background.
+
+First it authenticates with Moodle via the REST API and fetches the PDF from that folder. That PDF goes to Google Gemini 2.5 Flash with a structured prompt asking for study notes on the key concepts in the document, covering technical explanations, plain-language explanations, examples, and memory tips. Then a separate call to Gemini requests ten multiple-choice questions from the same document, returned in structured JSON. The notes get converted into a PDF using ReportLab and uploaded back into Moodle. A quiz activity is then created in Moodle and all ten questions are added to it. The database gets updated to mark generation as complete for that folder. And finally, the professor panel shows a preview of everything, and the student opt-in prompt becomes visible.
+
+One thing I was deliberate about: the AI only ever sees the uploaded PDF. Nothing else goes in. That way the output stays tied to what was actually taught, rather than whatever the model happens to know from its training data.
+
+
+\section{Student Interface}
+When a student visits a course folder where AI content has been enabled by the professor, they see an opt-in prompt inside the folder page. It tells the student that their professor has turned on AI-generated notes and a practice quiz for this topic, and asks if they want to see them. They can say yes or no. If they choose yes, links to the study notes PDF and the quiz appear directly on the page. If they choose no, nothing further is shown. Students can change their preference at any time.
+
+If a professor has not yet enabled AI for a folder, students see nothing related to StudyQuest AI on that page. The plugin is invisible when not in use and does not add clutter to the standard Moodle interface.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{images/screenshot1.jpg}
+  \caption{Figure 1: Student opt-in prompt shown inside a Moodle folder after the professor has enabled AI content}
+  \label{fig:figure1studentoptinpromptshownin}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{images/screenshot2.jpg}
+  \caption{Figure 2: AI-generated ten-question multiple-choice quiz shown to a student after opting in}
+  \label{fig:figure2aigeneratedtenquestionmult}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{images/screenshot3.jpg}
+  \caption{Figure 3: AI-generated study notes showing technical explanation, conceptual explanation, examples, and memory aid}
+  \label{fig:figure3aigeneratedstudynotesshowi}
+\end{figure}
+
+\section{Professor Interface and Analytics Dashboard}
+Inside each course folder, professors see a panel that students cannot access. It has a simple toggle to turn AI content generation on or off for that folder, and when it is on, they can preview the generated notes and quiz before any student sees them. The panel also shows where things are in the process, whether generation is still pending, currently running, or done.
+
+From any AI-enabled folder, professors can open the analytics dashboard through a button in that same panel. It has two charts, both built with Chart.js. The first shows average quiz scores by topic, sorted from lowest to highest, so the topics that need the most attention are immediately visible at the left. The bars are colour coded, red for below 50 percent, orange for 50 to 69, and green for 70 and above, with a dashed line at the 70 percent mark. The second chart shows individual students, each as their own line, with scores plotted across all AI-enabled topics over time. A gap in someone's line just means they have not done that quiz yet.
+
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{images/screenshot4.jpg}
+  \caption{Figure 4: Professor control panel showing the AI toggle and generation status inside a Moodle folder}
+  \label{fig:figure4professorcontrolpanelshowin}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{images/screenshot5.jpg}
+  \caption{Figure 5: StudyQuest AI Analytics Dashboard showing topic-level average scores and individual student performance}
+  \label{fig:figure5studyquestaianalyticsdashbo}
+\end{figure}
+

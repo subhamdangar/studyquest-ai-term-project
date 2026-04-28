@@ -1,0 +1,46 @@
+\chapter{Limitations and Conclusion}
+
+\section{Limitations}
+This project has several limitations that should be noted.
+
+First, the sample is drawn from a single university, FLAME University. FLAME has a relatively small student body and a particular liberal arts and sciences culture. The findings may not translate directly to larger universities, institutions with different student populations, or those using a different LMS altogether.
+
+Second, participants were recruited through direct outreach rather than any kind of random selection process, which means the sample could easily skew toward people who are already more comfortable with or curious about AI than the average FLAME student or professor.Students and professors who agreed to participate may already have more positive attitudes toward AI than those who did not.
+
+Third, the study measures perceptions and stated intentions rather than actual behaviour over time. Stated intentions and actual behaviour are not the same thing. Students said they would use it regularly, but whether that holds up over a full semester of real coursework is something only a longer study could properly test.
+
+Fourth, the system only works with PDFs right now. PowerPoint files, videos, audio recordings, external links --- none of that can be processed at this stage. This is a more significant gap than it might sound, because a good number of professors at FLAME upload PPT files as their primary course material rather than PDFs. P3 and S12 both raised this directly during their interviews, and it came up in the survey as well.
+
+Fifth, the professor response was not uniform. P4's strongly critical reaction is an important reminder that faculty adoption of any new technology requires significant buy-in that cannot be assumed. A deployment that does not address P4's concerns about added confusion and questionable value would likely see low or no adoption among similarly sceptical faculty.
+
+Sixth, the analytics dashboard only becomes meaningful when a sufficient number of students have opted in and attempted the quiz. P2 noted this explicitly: "if there are only five out of 50 students who used it then you can't say much." Wide adoption is therefore a prerequisite for the analytics to be useful, which means the dashboard value is contingent on student adoption rates in any given course.
+
+\section{Future Research Directions}
+Several directions for future research and development follow from this project.
+
+First, the most valuable next step would be a longitudinal study that tracks real usage over a full semester, not just what students say they intend to do. That kind of study could look at actual quiz attempt rates, whether scores improve over time, and whether professors who have access to the analytics dashboard actually change anything about how they teach as a result.
+
+Second, the grounding effect also deserves a proper follow-up. This study found it consistently, but across a fairly small and homogeneous sample. It would be worth testing whether the same pattern holds in different subjects, at different kinds of institutions, and with different AI delivery formats. One specific question worth investigating is whether showing students exactly which pages of the uploaded PDF each section of notes was drawn from would strengthen the effect further.
+
+Third, PDF-only support needs to change. PowerPoint is the more common format for many professors at FLAME, and the platform cannot reach those courses until that is addressed. Beyond that, support for code files, datasets, and other structured materials would open it up to a much wider range of subjects.
+
+Fourth, the suggestion from P3 for preemptive rather than reactive analytics deserves serious consideration. A system that identifies specific sub-topic weaknesses and surfaces them proactively to both students and professors could be significantly more educationally valuable than the current post-hoc visualisation.
+
+Fifth, the feature suggestions collected from participants, particularly flashcards, adjustable quiz difficulty, multi-document quizzes, and note length control, represent a clear product roadmap for extending the platform. These could be implemented and evaluated in a follow-up study to determine which improvements most significantly affect student engagement and learning outcomes.
+
+\section{Conclusion}
+This project set out to answer a straightforward but underexplored question: does the convenience of having AI study help inside the LMS students already use every day matter enough to increase how much they actually use it? Based on the system built and the full interview and survey evidence collected, the answer is yes.
+
+StudyQuest AI demonstrates that it is technically feasible to build a fully functional AI content generation and analytics system directly inside Moodle, using a Moodle local plugin and a Flask-based AI backend. The system generates study notes and practice quizzes from professor-uploaded PDFs, delivers them through a student opt-in interface, and provides professors with a real-time analytics dashboard showing topic-level performance data and individual student learning trajectories.
+
+Across fifteen student interviews, the reduction in effort achieved by embedding AI inside Moodle was described as qualitatively significant. Students who regularly gave up on using external AI tools due to upload limits, format issues, or the effort of prompt engineering described the integrated experience as removing those barriers entirely. Survey responses reflected high levels of intended use, with a mean of 4.87 on the item asking whether the platform improves the overall Moodle experience, and means above 4.5 on convenience and opt-in intent.
+
+The professor findings were more mixed. Three out of four responded positively, particularly to the analytics dashboard and the fact that they could see and control what students were shown. The fourth had genuine reservations about whether putting AI-generated content next to professor-created content in Moodle was a good idea at all, and was not convinced the value added was worth it. That divergence is worth paying attention to. It is a reminder that getting faculty to adopt a new tool is not just about building something that works well. It is about being able to answer the question of what specific problem this solves for that specific person teaching that specific course, and not every professor will have the same answer.
+
+Something I had not anticipated going in was the grounding effect. It came up independently in multiple interviews, from both students and professors, without me raising it. People consistently said they trusted the AI content more because it came from the professor's own uploaded materials rather than from the internet at large. What that tells me is that the source of AI content matters to people in educational settings, perhaps more than the content itself, and that being transparent about where the output comes from is not just a nice-to-have but something that directly affects whether users trust and engage with it.
+
+The participants also left me with a very clear picture of where the platform should go next. Flashcards, harder quiz questions, multi-document coverage, audio notes, PPT support, preemptive analytics --- these were not vague wishes, they were specific requests that came up repeatedly. What this project has shown is that the system works, that students want it, and that there is real appetite for it to do more. The question at this point is not whether something like this can be built. It can. The question is how far it can go.
+
+
+As AI continues to become part of how students study and how universities operate, the question of where AI tools live, whether inside institutional platforms or outside them, matters more than the educational technology community has so far acknowledged. This project makes a small but concrete contribution to answering that question.
+
