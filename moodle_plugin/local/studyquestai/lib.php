@@ -2,10 +2,10 @@
 // local/studyquestai/lib.php
 defined('MOODLE_INTERNAL') || die();
 
-define('STUDYQUESTAI_FLASK_URL',  'http://studyquest_ai:5001');
+define('STUDYQUESTAI_FLASK_URL',  getenv('STUDYQUESTAI_FLASK_URL')  ?: 'http://studyquest_ai:5001');
 define('STUDYQUESTAI_MOODLE_URL', 'http://127.0.0.1:80');  // internal Docker URL
-define('STUDYQUESTAI_ADMIN_USER', 'admin');
-define('STUDYQUESTAI_ADMIN_PASS', 'Admin@1234');
+define('STUDYQUESTAI_ADMIN_USER', getenv('MOODLE_USER') ?: 'admin');
+define('STUDYQUESTAI_ADMIN_PASS', getenv('MOODLE_PASS') ?: '');
 
 /**
  * Get a Moodle WS token for the admin account using login/token.php.
