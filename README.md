@@ -1,59 +1,49 @@
-# StudyQuest AI
+# StudyQuest AI: Evaluating Convenience of Integrated AI-Assisted Learning in Moodle
 
-**A Moodle plugin that brings AI-generated study notes and practice quizzes directly inside your LMS — no tab-switching, no copy-pasting.**
+**DTSC484 — Graduation Project | FLAME University, 2026**
 
-Built as a graduation project at FLAME University (B.Sc., School of Computing and Data Sciences, 2026).
-
----
-
-## What It Does
-
-StudyQuest AI is a Moodle local plugin backed by a Python/Flask AI service. When a professor enables the feature for a course topic, the system automatically reads the uploaded PDF and generates:
-
-- **AI Study Notes** — structured explanations, examples, and memory tips written by Gemini 2.5 Flash
-- **10-question Multiple Choice Quiz** — created in structured JSON and injected directly into Moodle as a native quiz activity
-
-Students see an opt-in screen when they visit an AI-enabled topic. They choose whether to access the AI content, and can change their mind at any time.
-
-Professors get a toggle switch per topic, a preview of generated content before students see it, and an **analytics dashboard** showing:
-- Average quiz scores by topic (sorted lowest → highest)
-- Individual student scores across all AI-enabled topics over time
+| | |
+|---|---|
+| **Student** | Kriti Rai |
+| **Supervisor** | Professor Chiranjoy Chattopadhyay |
+| **Department** | School of Computing and Data Sciences |
+| **Degree** | Bachelor of Science |
 
 ---
 
-## Research Questions
+## Project Overview
 
-> **RQ1:** How does the convenience of AI-integrated learning assistance, embedded within an existing LMS, affect student engagement with studying material compared to using external AI tools?
+StudyQuest AI is a Moodle local plugin that generates AI-powered study notes and practice quizzes from professor-uploaded PDFs — delivered directly inside Moodle so students never need to leave the platform.
 
-> **RQ2:** How does providing professors with an integrated analytics dashboard affect their ability to monitor and respond to student learning patterns?
+**The core research question:** Does embedding AI assistance inside the LMS increase student engagement compared to using external tools like ChatGPT?
 
-The study involved **19 semi-structured interviews** (15 students + 4 professors) and **15 survey responses** at FLAME University.
-
-**Key finding:** Both students and professors trusted AI content more when it was clearly derived from specific course material rather than from general internet knowledge — referred to in the report as the *grounding effect*.
+Key features:
+- Professor enables an AI toggle per course topic → plugin sends the PDF to a Python/Flask backend → Google Gemini 2.5 Flash generates structured study notes and a 10-question MCQ quiz → injected natively into Moodle
+- Students see an opt-in screen and choose whether to access AI content
+- Analytics dashboard shows professors topic-level quiz scores and individual student progress over time
 
 ---
 
 ## Repository Structure
 
 ```
-studyquest-ai/
+DTSC484-Project-StudyQuestAI/
 ├── moodle_plugin/
 │   └── local/studyquestai/       # Moodle local plugin (PHP)
-│       ├── lib.php               # Hook callbacks (opt-in UI injection)
-│       ├── ajax_optin.php        # Student opt-in/out handler
+│       ├── lib.php               # Hook callbacks — injects opt-in UI
+│       ├── ajax_optin.php        # Student opt-in/out AJAX handler
 │       ├── ajax_toggle.php       # Professor enable/disable toggle
-│       ├── analytics.php         # Analytics dashboard
+│       ├── analytics.php         # Analytics dashboard page
 │       ├── create_quiz_questions.php
-│       ├── db/                   # Install, events, hooks, tasks
-│       ├── classes/
-│       │   ├── event/observer.php
-│       │   └── task/sync_data.php
+│       ├── db/                   # Install, events, hooks, scheduled tasks
+│       ├── classes/event/observer.php
+│       ├── classes/task/sync_data.php
 │       └── lang/en/              # Language strings
 │
 ├── ai_backend/
-│   ├── app.py                    # Flask API (Gemini 2.5 Flash integration)
-│   ├── Dockerfile
-│   └── requirements.txt
+│   ├── app.py                    # Flask REST API (Gemini integration)
+│   ├── requirements.txt          # Python dependencies
+│   └── Dockerfile
 │
 ├── docker-compose.yml            # Full stack: Moodle + MariaDB + AI backend
 │
@@ -61,9 +51,92 @@ studyquest-ai/
     ├── main.tex
     ├── 2-mainmatter/chapters/    # Chapters 1–7
     ├── 2-mainmatter/appendices/  # Interview transcriptions
-    ├── images/                   # Screenshots and charts
+    ├── images/
     └── references.bib
 ```
+
+---
+
+## Setup Instructions
+
+### Prerequisites
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed and running
+- A free [Google Gemini API key](https://aistudio.google.com/)
+
+### Step 1 — Clone the repository
+```bash
+git clone https://github.com/kritirai7/DTSC484-Project-StudyQuestAI.git
+cd DTSC484-Project-StudyQuestAI
+```
+
+### Step 2 — Create a `.env` file
+Create a file named `.env` in the root directory with the following contents:
+```env
+GEMINI_API_KEY=your_gemini_api_key_here
+MOODLE_USER=admin
+MOODLE_PASS=your_chosen_admin_password
+```
+
+### Step 3 — Install Python dependencies (for local development only)
+```bash
+cd ai_backend
+pip install -r requirements.txt
+cd ..
+```
+
+### Step 4 — Start the full stack
+```bash
+docker compose up -d
+```
+
+This starts three containers:
+- `moodle` — Moodle 4.x LMS on port 8080
+- `mariadb` — MariaDB database
+- `ai_backend` — Python/Flask AI service on port 5000
+
+---
+
+## Data Access
+
+This project does not use a standalone dataset. All data is generated at runtime:
+
+- **AI-generated content** — Study notes and quiz questions are generated live by the Gemini API from any PDF uploaded by a professor inside Moodle. No pre-existing dataset is needed.
+- **Research data (interviews/surveys)** — The qualitative interview transcripts and survey responses used in the report are stored in `report/2-mainmatter/appendices/appn-transcriptions.tex` within this repository. Raw audio recordings are not included for participant privacy.
+- **Quiz response data** — Stored in the Moodle database (MariaDB container) and visible through the analytics dashboard after running the system.
+
+---
+
+## Execution Guide
+
+### Running the full application
+
+1. Complete the setup steps above and run `docker compose up -d`
+2. Open `http://localhost:8080` in your browser
+3. Complete the Moodle installation wizard (use the admin credentials from your `.env`)
+4. Install the plugin:
+   - Copy `moodle_plugin/local/studyquestai/` into your Moodle container's `local/` directory, **or** zip the `studyquestai/` folder and install via **Site Administration → Plugins → Install plugins**
+   - Visit **Site Administration → Notifications** to run the DB install
+5. Create a course, upload a PDF to a topic, and enable the AI toggle
+6. Log in as a student to see the opt-in screen, study notes, and quiz
+7. View the analytics dashboard at `http://localhost:8080/local/studyquestai/analytics.php`
+
+### Running the AI backend independently (without Docker)
+```bash
+cd ai_backend
+export GEMINI_API_KEY=your_key_here
+export MOODLE_URL=http://localhost:8080
+export MOODLE_USER=admin
+export MOODLE_PASS=your_password
+python app.py
+```
+
+### Compiling the report (optional)
+```bash
+cd report
+tectonic main.tex      # auto-downloads LaTeX packages
+# Output: main.pdf
+```
+Or import the `report/` folder into [Overleaf](https://www.overleaf.com) via **New Project → Upload Project**.
 
 ---
 
@@ -72,88 +145,9 @@ studyquest-ai/
 | Layer | Technology |
 |---|---|
 | LMS | Moodle 4.x |
-| Plugin | PHP (Moodle local plugin API) |
-| AI Backend | Python 3.11, Flask |
-| AI Model | Google Gemini 2.5 Flash |
+| Plugin language | PHP |
+| AI backend | Python 3.11, Flask |
+| AI model | Google Gemini 2.5 Flash |
 | Database | MariaDB |
 | Containerisation | Docker + Docker Compose |
 | Report | LaTeX (FLAME University dissertation template) |
-
----
-
-## Running Locally
-
-### Prerequisites
-- Docker and Docker Compose
-- A Google Gemini API key ([get one free](https://aistudio.google.com/))
-
-### Setup
-
-1. Clone the repo:
-   ```bash
-   git clone https://github.com/kritirai7/studyquest-ai.git
-   cd studyquest-ai
-   ```
-
-2. Create a `.env` file in the root:
-   ```env
-   GEMINI_API_KEY=your_gemini_api_key_here
-   MOODLE_USER=admin
-   MOODLE_PASS=your_moodle_admin_password
-   ```
-
-3. Start the stack:
-   ```bash
-   docker compose up -d
-   ```
-
-4. Open Moodle at `http://localhost:8080` and complete the installation wizard.
-
-5. Install the plugin by copying `moodle_plugin/local/studyquestai/` into your Moodle's `local/` directory, then visiting **Site Administration → Notifications**.
-
----
-
-## How It Works
-
-```
-Professor uploads PDF to Moodle topic
-          ↓
-Professor enables AI toggle for that topic
-          ↓
-Plugin sends PDF to AI backend via REST API
-          ↓
-Gemini 2.5 Flash generates:
-  • Structured study notes (HTML)
-  • 10 MCQs in JSON format
-          ↓
-Notes stored in Moodle DB
-Quiz injected as native Moodle quiz activity
-          ↓
-Student visits topic → sees opt-in screen
-          ↓
-Student accepts → views notes + attempts quiz
-          ↓
-Results appear in professor analytics dashboard
-```
-
----
-
-## Compilation of the Report
-
-The `report/` folder contains the full LaTeX source. To compile:
-
-```bash
-cd report
-tectonic main.tex      # downloads packages automatically
-```
-
-Or import directly into [Overleaf](https://www.overleaf.com) via **New Project → Upload Project**.
-
----
-
-## Author
-
-**Kriti Rai**  
-B.Sc., School of Computing and Data Sciences  
-FLAME University, Pune — April 2026  
-Supervisor: Professor Chiranjoy Chattopadhyay

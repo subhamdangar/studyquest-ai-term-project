@@ -1,10 +1,44 @@
-# Moodle data directory (large runtime files)
+# Moodle runtime data
 moodle_data/
 moodle_custom/
 
-# Docker volumes / runtime artifacts
-*.log
-*.tmp
+# Environment / secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+
+# Jupyter
+.ipynb_checkpoints/
 
 # macOS
 .DS_Store
+.AppleDouble
+
+# Docker volumes
+*.log
+*.tmp
+
+# LaTeX build artefacts
+*.aux
+*.out
+*.toc
+*.lof
+*.lot
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+report/main.pdf
+
+# IDE
+.vscode/
+.idea/
+*.swp
