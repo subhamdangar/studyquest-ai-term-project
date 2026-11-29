@@ -11,6 +11,47 @@ $context   = context_course::instance($course_id);
 
 require_capability('moodle/course:viewhiddenactivities', $context); // teachers only
 
+$can_manage_review = has_capability('local/studyquestai:managequestionbank', $context);
+$action_param = optional_param('action', '', PARAM_ALPHANUMEXT);
+if ($action_param === 'save_review_settings') {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+        throw new moodle_exception('invalidaccess', 'error');
+    }
+    require_sesskey();
+    require_capability('local/studyquestai:managequestionbank', $context);
+
+    $settings_payload = [
+        'allow_attempt_review' => optional_param('allow_attempt_review', 0, PARAM_BOOL),
+        'show_correctness'     => optional_param('show_correctness', 0, PARAM_BOOL),
+        'show_marks'           => optional_param('show_marks', 0, PARAM_BOOL),
+        'show_right_answer'    => optional_param('show_right_answer', 0, PARAM_BOOL),
+        'show_feedback'        => optional_param('show_feedback', 0, PARAM_BOOL),
+    ];
+    $apply_existing = optional_param('apply_existing', 0, PARAM_BOOL)
+        || (optional_param('submit_mode', '', PARAM_ALPHAEXT) === 'save_and_apply');
+    $include_legacy = optional_param('include_legacy_ai', 0, PARAM_BOOL);
+
+    $save_res = \local_studyquestai\local\quiz_review_service::save_course_settings(
+        $course_id,
+        $settings_payload,
+        (int)$USER->id,
+        $apply_existing,
+        $include_legacy
+    );
+
+    $msg = 'Quiz review settings saved for future StudyQuest AI assessments.';
+    if (!empty($save_res['apply_report'])) {
+        $ar = $save_res['apply_report'];
+        $msg = "Quiz review settings saved and applied to existing AI assessments ({$ar['updated_count']} updated, {$ar['unchanged_count']} already matching, {$ar['ordinary_quizzes_untouched_count']} ordinary quizzes untouched).";
+    }
+    redirect(
+        new moodle_url('/local/studyquestai/analytics.php', ['courseid' => $course_id]),
+        $msg,
+        null,
+        \core\output\notification::NOTIFY_SUCCESS
+    );
+}
+
 $PAGE->set_context($context);
 $PAGE->set_url(new moodle_url('/local/studyquestai/analytics.php', ['courseid' => $course_id]));
 $PAGE->set_title('StudyQuest AI Analytics');
@@ -19,6 +60,83 @@ $PAGE->set_pagelayout('standard');
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading('🤖 StudyQuest AI Analytics Dashboard');
+
+if ($can_manage_review) {
+    $rev_cfg = \local_studyquestai\local\quiz_review_service::get_course_settings($course_id);
+    $managed_preview = \local_studyquestai\local\quiz_review_service::apply_policy_to_existing_quizzes($course_id, ['dry_run' => true]);
+    $form_url = new moodle_url('/local/studyquestai/analytics.php', ['courseid' => $course_id]);
+    ?>
+    <div id="sqai-review-settings" style="background:#f8fbff;border:1px solid #b6d4fe;border-radius:10px;padding:18px 22px;margin:16px 0 24px 0;">
+        <h3 style="margin:0 0 6px 0;">⚙️ Quiz Review Settings</h3>
+        <p style="margin:0 0 12px 0;font-size:13px;color:#555;">
+            Configure course-wide post-submission review defaults for StudyQuest AI diagnostic and adaptive quizzes. Answers, correctness, marks, and feedback always remain disabled during active attempts.
+        </p>
+        <form method="post" action="<?= $form_url->out(false) ?>">
+            <input type="hidden" name="action" value="save_review_settings">
+            <input type="hidden" name="sesskey" value="<?= sesskey() ?>">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:14px;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                    <input type="checkbox" name="allow_attempt_review" value="1" <?= !empty($rev_cfg['allow_attempt_review']) ? 'checked' : '' ?>>
+                    <span>Allow review of completed attempts</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                    <input type="checkbox" name="show_correctness" value="1" <?= !empty($rev_cfg['show_correctness']) ? 'checked' : '' ?>>
+                    <span>Show correctness after submission</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                    <input type="checkbox" name="show_marks" value="1" <?= !empty($rev_cfg['show_marks']) ? 'checked' : '' ?>>
+                    <span>Show awarded marks</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                    <input type="checkbox" name="show_right_answer" value="1" <?= !empty($rev_cfg['show_right_answer']) ? 'checked' : '' ?>>
+                    <span>Show correct answers after submission</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                    <input type="checkbox" name="show_feedback" value="1" <?= !empty($rev_cfg['show_feedback']) ? 'checked' : '' ?>>
+                    <span>Show available answer explanations and feedback</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                    <input type="checkbox" name="apply_existing" value="1">
+                    <span>Apply settings to existing AI-generated assessments (<?= (int)$managed_preview['updated_count'] ?> need update / <?= (int)$managed_preview['managed_quizzes_found'] ?> total)</span>
+                </label>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                <button type="submit" name="submit_mode" value="save" class="btn btn-secondary">Save Settings</button>
+                <button type="submit" name="submit_mode" value="save_and_apply" class="btn btn-primary">Save &amp; Apply to Existing AI Assessments</button>
+                <span style="font-size:12px;color:#666;">
+                    Managed diagnostic quizzes: <strong><?= (int)$managed_preview['managed_quizzes_found'] ?></strong>
+                    &nbsp;|&nbsp; Ordinary Moodle quizzes untouched: <strong><?= (int)$managed_preview['ordinary_quizzes_untouched_count'] ?></strong>
+                </span>
+            </div>
+        </form>
+    </div>
+    <?php
+}
+
+// ── Step 9E: Student Question Challenges & Flag Triage Summary ────────────────
+if (has_capability('local/studyquestai:reviewchallenges', $context)
+    && $DB->get_manager()->table_exists('studyquestai_qreviews')
+) {
+    $qrev_summary = \local_studyquestai\local\challenge_service::get_teacher_dashboard_summary($course_id);
+    $qrev_url = new moodle_url('/local/studyquestai/question_reviews.php', ['courseid' => $course_id]);
+    ?>
+    <div style="background:#fff;border:1px solid #d5dbe6;border-radius:8px;padding:16px 20px;margin:0 0 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+            <h4 style="margin:0 0 6px;">🛡️ Question Challenges, AI Audit &amp; Regrading Workbench</h4>
+            <div style="font-size:13px;color:#444;">
+                Pending / Queued AI: <strong><?= (int)$qrev_summary['pending_ai'] ?></strong>
+                (Not queued: <?= (int)$qrev_summary['submitted_not_queued'] ?>, Queued/Running: <?= (int)$qrev_summary['queued_count'] + (int)$qrev_summary['in_progress_count'] + (int)$qrev_summary['retry_scheduled_count'] ?>)
+                &nbsp;|&nbsp; Awaiting Approval: <strong><?= (int)$qrev_summary['awaiting_teacher_approval'] ?></strong>
+                &nbsp;|&nbsp; AI Defective: <strong><?= (int)$qrev_summary['ai_verdict_defective'] ?></strong>
+                &nbsp;|&nbsp; Corrected / Invalidated: <strong><?= (int)$qrev_summary['corrected_count'] + (int)$qrev_summary['invalidated_count'] ?></strong>
+                &nbsp;|&nbsp; Mode: <strong><?= htmlspecialchars(ucfirst((string)$qrev_summary['investigation_mode'])) ?></strong>
+                &nbsp;|&nbsp; Personal Revisit Flags: <strong><?= (int)$qrev_summary['revisit_flags_only_count'] ?></strong>
+            </div>
+        </div>
+        <a href="<?= $qrev_url->out(false) ?>" class="btn btn-primary">Open Question Reviews Workbench →</a>
+    </div>
+    <?php
+}
 
 // ── Fetch all AI-enabled folders ──────────────────────────────────────────
 $folders = $DB->get_records_sql("
@@ -469,6 +587,59 @@ foreach ($collected as $d) {
         $table->data[] = [fullname($student), $opted, $attempt, $score];
     }
     echo html_writer::table($table);
+
+    // Individual Diagnostic Assessments (Step 7)
+    $diag_assessments = $DB->get_records_sql("
+        SELECT a.*, u.firstname, u.lastname, d.doc_version
+          FROM {studyquestai_assessments} a
+          JOIN {user} u ON u.id = a.userid
+          JOIN {studyquestai_documents} d ON d.id = a.documentid
+         WHERE a.courseid = ? AND a.folderid = ?
+      ORDER BY u.lastname ASC, a.doc_version DESC
+    ", [$course_id, $folder->folderid]);
+
+    if (!empty($diag_assessments)) {
+        echo html_writer::tag('h4', 'Student Diagnostic Assessments');
+        $dtable = new html_table();
+        $dtable->head = ['Student', 'Doc Version', 'History Class', 'Status', 'Questions (Bank/Gen)', 'Best Score', 'Extracted Responses (Elig/Flag/Excl)', 'Inspect Quiz'];
+        $dtable->attributes['class'] = 'generaltable';
+
+        $has_resp_table = $DB->get_manager()->table_exists('studyquestai_responses');
+        foreach ($diag_assessments as $da) {
+            $eff = \local_studyquestai\local\assessment_service::compute_effective_assessment_status($da, (int)$da->userid);
+            $score_str = $eff['best_score_pct'] !== null ? ($eff['best_score_pct'] . '%') : '—';
+            $resp_cell = '—';
+            if ($has_resp_table) {
+                $rcounts = $DB->get_records_sql(
+                    "SELECT evidence_status, COUNT(id) AS cnt
+                       FROM {studyquestai_responses}
+                      WHERE assessmentid = ?
+                   GROUP BY evidence_status",
+                    [$da->id]
+                );
+                $el = isset($rcounts['eligible']) ? (int)$rcounts['eligible']->cnt : 0;
+                $fl = isset($rcounts['pending_review']) ? (int)$rcounts['pending_review']->cnt : 0;
+                $ex = isset($rcounts['excluded']) ? (int)$rcounts['excluded']->cnt : 0;
+                if (($el + $fl + $ex) > 0) {
+                    $resp_cell = "{$el} / {$fl} / {$ex}";
+                }
+            }
+            $inspect = !empty($da->quiz_cmid)
+                ? html_writer::link(new moodle_url('/mod/quiz/view.php', ['id' => $da->quiz_cmid]), '🔍 Open Quiz', ['target' => '_blank'])
+                : '—';
+            $dtable->data[] = [
+                htmlspecialchars(trim($da->firstname . ' ' . $da->lastname)),
+                'v' . (int)$da->doc_version,
+                htmlspecialchars($da->history_status ?: '—'),
+                htmlspecialchars($eff['status']),
+                (int)$da->actual_count . ' (' . (int)$da->bank_reused_count . '/' . (int)$da->generated_count . ')',
+                $score_str,
+                $resp_cell,
+                $inspect,
+            ];
+        }
+        echo html_writer::table($dtable);
+    }
 
     // Files in folder
     if ($d['files']) {

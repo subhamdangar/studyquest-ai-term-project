@@ -12,4 +12,25 @@ $observers = [
         'internal'    => false,
         'priority'    => 200,
     ],
+    [
+        'eventname'   => '\mod_quiz\event\attempt_submitted',
+        'callback'    => '\local_studyquestai\event\observer::quiz_attempt_submitted',
+        'includefile' => null,
+        'internal'    => false,
+        'priority'    => 200,
+    ],
+    [
+        'eventname'   => '\mod_quiz\event\attempt_regraded',
+        'callback'    => '\local_studyquestai\event\observer::quiz_attempt_regraded',
+        'includefile' => null,
+        'internal'    => false,
+        'priority'    => 200,
+    ],
+    [
+        'eventname'   => '\mod_quiz\event\question_manually_graded',
+        'callback'    => '\local_studyquestai\event\observer::question_manually_graded',
+        'includefile' => null,
+        'internal'    => false,
+        'priority'    => 200,
+    ],
 ];

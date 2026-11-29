@@ -42,3 +42,6 @@ report/main.pdf
 .vscode/
 .idea/
 *.swp
+
+# Backend local ephemeral metadata
+ai_backend/data/

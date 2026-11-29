@@ -15,4 +15,14 @@ $tasks = [
         'dayofweek'   => '*',
         'disabled'    => 0,
     ],
+    [
+        'classname'   => '\local_studyquestai\task\refresh_investigation_queue',
+        'blocking'    => 0,
+        'minute'      => '*',
+        'hour'        => '*',
+        'day'         => '*',
+        'month'       => '*',
+        'dayofweek'   => '*',
+        'disabled'    => 0,
+    ],
 ];

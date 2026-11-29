@@ -45,6 +45,23 @@ class sync_data extends \core\task\scheduled_task {
                 }
             }
 
+            // Clean up assessments tied specifically to the deleted folder
+            $assessments = $DB->get_records('studyquestai_assessments', ['folderid' => $f->folderid]);
+            if ($DB->get_manager()->table_exists('studyquestai_responses')) {
+                foreach ($assessments as $a) {
+                    $DB->set_field('studyquestai_responses', 'assessmentid', null, ['assessmentid' => $a->id]);
+                }
+                $DB->set_field('studyquestai_responses', 'folderid', null, ['folderid' => $f->folderid]);
+            }
+            foreach ($assessments as $a) {
+                if (!empty($a->quiz_cmid) && $DB->record_exists('course_modules', ['id' => $a->quiz_cmid])) {
+                    course_delete_module($a->quiz_cmid);
+                    $deleted_quiz_count++;
+                }
+                $DB->delete_records('studyquestai_assessment_questions', ['assessmentid' => $a->id]);
+            }
+            $DB->delete_records('studyquestai_assessments', ['folderid' => $f->folderid]);
+
             // Delete opt-in records
             $DB->delete_records('studyquestai_optin', ['folderid' => $f->folderid]);
 
@@ -82,6 +99,9 @@ class sync_data extends \core\task\scheduled_task {
               AND NOT EXISTS (
                   SELECT 1 FROM {studyquestai_folder} sqf WHERE sqf.quiz_id = cm.id
               )
+              AND NOT EXISTS (
+                  SELECT 1 FROM {studyquestai_assessments} sqa WHERE sqa.quiz_cmid = cm.id
+              )
         ");
 
         $detached_count = 0;
@@ -91,11 +111,30 @@ class sync_data extends \core\task\scheduled_task {
             $detached_count++;
         }
 
+        // ── 4. Step 8 recovery sweep: recover missed attempts & sync changed flags/regrades ──
+        $resp_created = 0;
+        $resp_updated = 0;
+        if ($DB->get_manager()->table_exists('studyquestai_responses')) {
+            $active_cids = $DB->get_fieldset_select('studyquestai_folder', 'DISTINCT courseid', 'ai_enabled = 1');
+            foreach ($active_cids as $cid) {
+                try {
+                    $bf = \local_studyquestai\local\response_service::backfill_course_responses((int)$cid, [
+                        'sync_stale_only' => true,
+                    ]);
+                    $resp_created += (int)($bf['responses_created'] ?? 0);
+                    $resp_updated += (int)($bf['responses_updated'] ?? 0);
+                } catch (\Throwable $e) {
+                    mtrace("  Response sync warning for course {$cid}: " . $e->getMessage());
+                }
+            }
+        }
+
         // ── Summary ───────────────────────────────────────────────────────
         mtrace("StudyQuest AI: sync complete.");
         mtrace("  Orphaned folders cleaned:  $deleted_folder_count");
         mtrace("  Orphaned quizzes deleted:  $deleted_quiz_count");
         mtrace("  Orphaned opt-ins removed:  $deleted_optin_count");
         mtrace("  Detached quizzes removed:  $detached_count");
+        mtrace("  Responses created/updated: $resp_created/$resp_updated");
     }
 }

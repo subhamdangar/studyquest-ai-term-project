@@ -1,0 +1,678 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<XMLDB PATH="local/studyquestai/db" VERSION="2024010700"
+       COMMENT="StudyQuest AI plugin database tables">
+  <TABLES>
+    <!-- ====== Existing tables (preserved; Step 7 adds optional metadata cols) ====== -->
+
+    <TABLE NAME="studyquestai_folder" COMMENT="Professor toggle state and bank status per folder">
+      <FIELDS>
+        <FIELD NAME="id"            TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="folderid"      TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="courseid"      TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="sectionid"     TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="contextid"     TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="ai_enabled"    TYPE="int"  LENGTH="1"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="quiz_id"       TYPE="int"  LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="document_id"   TYPE="int"  LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="bank_status"   TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="idle" SEQUENCE="false"
+               COMMENT="idle, preparing, ready, failed"/>
+        <FIELD NAME="latest_job_id" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="last_error"    TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="notes_url"     TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="pdf_url"       TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"   TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified"  TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="folderid" UNIQUE="true" FIELDS="folderid"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_optin" COMMENT="Per-student opt-in per folder">
+      <FIELDS>
+        <FIELD NAME="id"           TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="folderid"     TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="userid"       TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="optin"        TYPE="int" LENGTH="1"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"  TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="folder_user" UNIQUE="true" FIELDS="folderid, userid"/>
+      </INDEXES>
+    </TABLE>
+
+    <!-- ====== Step 6: Persistent Question Bank tables ====== -->
+
+    <TABLE NAME="studyquestai_documents" COMMENT="Source document identity, versioning, and Moodle file references">
+      <FIELDS>
+        <FIELD NAME="id"                  TYPE="int"  LENGTH="10"  NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="courseid"            TYPE="int"  LENGTH="10"  NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="folderid"            TYPE="int"  LENGTH="10"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="filename"            TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="contenthash"         TYPE="char" LENGTH="64"  NOTNULL="true" SEQUENCE="false"
+               COMMENT="SHA-256 hex digest of original PDF bytes"/>
+        <FIELD NAME="filesize"            TYPE="int"  LENGTH="10"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="doc_version"         TYPE="int"  LENGTH="10"  NOTNULL="true" DEFAULT="1" SEQUENCE="false"
+               COMMENT="Incremented when modified PDF uploaded for same logical document"/>
+        <FIELD NAME="parent_documentid"   TYPE="int"  LENGTH="10"  NOTNULL="false" SEQUENCE="false"
+               COMMENT="Previous studyquestai_documents.id when version incremented"/>
+        <FIELD NAME="moodle_fileid"       TYPE="int"  LENGTH="10"  NOTNULL="false" SEQUENCE="false"
+               COMMENT="mdl_files.id of archived source PDF snapshot"/>
+        <FIELD NAME="moodle_pathnamehash" TYPE="char" LENGTH="40"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="source_contextid"    TYPE="int"  LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="source_filearea"     TYPE="char" LENGTH="50"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="source_itemid"       TYPE="int"  LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="is_latest"           TYPE="int"  LENGTH="1"   NOTNULL="true" DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"         TYPE="int"  LENGTH="10"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified"        TYPE="int"  LENGTH="10"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="course_hash" UNIQUE="true" FIELDS="courseid, contenthash"/>
+        <INDEX NAME="course_folder" UNIQUE="false" FIELDS="courseid, folderid"/>
+        <INDEX NAME="course_filename" UNIQUE="false" FIELDS="courseid, filename"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_topics" COMMENT="Stable course-specific canonical topic and subtopic identifiers">
+      <FIELDS>
+        <FIELD NAME="id"             TYPE="int"  LENGTH="10"  NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="courseid"       TYPE="int"  LENGTH="10"  NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="canonical_name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="canonical_key"  TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"
+               COMMENT="Conservative normalized lookup key within course/level/parent"/>
+        <FIELD NAME="parent_topicid" TYPE="int"  LENGTH="10"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"
+               COMMENT="0 for top-level topics, parent id for subtopics"/>
+        <FIELD NAME="level"          TYPE="char" LENGTH="20"  NOTNULL="true" DEFAULT="topic" SEQUENCE="false"
+               COMMENT="topic or subtopic"/>
+        <FIELD NAME="timecreated"    TYPE="int"  LENGTH="10"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified"   TYPE="int"  LENGTH="10"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="course_level_parent_key" UNIQUE="true" FIELDS="courseid, level, parent_topicid, canonical_key"/>
+        <INDEX NAME="courseid" UNIQUE="false" FIELDS="courseid"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_topic_aliases" COMMENT="Audit trail of original generated topic labels mapped to canonical IDs">
+      <FIELDS>
+        <FIELD NAME="id"             TYPE="int"  LENGTH="10"  NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="courseid"       TYPE="int"  LENGTH="10"  NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="topicid"        TYPE="int"  LENGTH="10"  NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="level"          TYPE="char" LENGTH="20"  NOTNULL="true" DEFAULT="topic" SEQUENCE="false"/>
+        <FIELD NAME="parent_topicid" TYPE="int"  LENGTH="10"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="raw_label"      TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="normalized_key" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="documentid"     TYPE="int"  LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="match_method"   TYPE="char" LENGTH="50"  NOTNULL="true" DEFAULT="created" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"    TYPE="int"  LENGTH="10"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_topic" TYPE="foreign" FIELDS="topicid" REFTABLE="studyquestai_topics" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="course_level_parent_raw" UNIQUE="true" FIELDS="courseid, level, parent_topicid, normalized_key"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_questions" COMMENT="Permanent question identity, fingerprint, and lifecycle status">
+      <FIELDS>
+        <FIELD NAME="id"                  TYPE="int"    LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="courseid"            TYPE="int"    LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="documentid"          TYPE="int"    LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="topicid"             TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="subtopicid"          TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="content_fingerprint" TYPE="char"   LENGTH="64" NOTNULL="true" SEQUENCE="false"
+               COMMENT="Order-independent SHA-256 of normalized stem, sorted options, and answer text"/>
+        <FIELD NAME="status"              TYPE="char"   LENGTH="20" NOTNULL="true" DEFAULT="active" SEQUENCE="false"
+               COMMENT="active, quarantined, retired"/>
+        <FIELD NAME="current_versionid"   TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="was_selected"        TYPE="int"    LENGTH="1"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"
+               COMMENT="1 if ever selected for a quiz, 0 if banked only"/>
+        <FIELD NAME="quality_score"       TYPE="number" LENGTH="5"  DECIMALS="2" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"         TYPE="int"    LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified"        TYPE="int"    LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_document" TYPE="foreign" FIELDS="documentid" REFTABLE="studyquestai_documents" REFFIELDS="id"/>
+        <KEY NAME="fk_topic" TYPE="foreign" FIELDS="topicid" REFTABLE="studyquestai_topics" REFFIELDS="id"/>
+        <KEY NAME="fk_subtopic" TYPE="foreign" FIELDS="subtopicid" REFTABLE="studyquestai_topics" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="course_fingerprint" UNIQUE="true" FIELDS="courseid, content_fingerprint"/>
+        <INDEX NAME="course_status" UNIQUE="false" FIELDS="courseid, status"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_qversions" COMMENT="Immutable versioned question content and educational metadata">
+      <FIELDS>
+        <FIELD NAME="id"                  TYPE="int"    LENGTH="10"  NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="questionid"          TYPE="int"    LENGTH="10"  NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="version_num"         TYPE="int"    LENGTH="10"  NOTNULL="true" DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="documentid"          TYPE="int"    LENGTH="10"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="doc_version"         TYPE="int"    LENGTH="10"  NOTNULL="true" DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="question_text"       TYPE="text"   NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="options_json"        TYPE="text"   NOTNULL="true" SEQUENCE="false"
+               COMMENT="JSON array of 4 option strings"/>
+        <FIELD NAME="correct_index"       TYPE="int"    LENGTH="2"   NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="correct_answer_text" TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="explanation"         TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="topic_label"         TYPE="char"   LENGTH="255" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="subtopic_label"      TYPE="char"   LENGTH="255" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="raw_topic_label"     TYPE="char"   LENGTH="255" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="raw_subtopic_label"  TYPE="char"   LENGTH="255" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="question_type"       TYPE="char"   LENGTH="50"  NOTNULL="false" SEQUENCE="false"
+               COMMENT="conceptual, numerical, application, interpretation"/>
+        <FIELD NAME="difficulty"          TYPE="char"   LENGTH="20"  NOTNULL="false" SEQUENCE="false"
+               COMMENT="easy, medium, hard"/>
+        <FIELD NAME="learning_objective"  TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="chunk_id"            TYPE="char"   LENGTH="50"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="source_pages_json"   TYPE="text"   NOTNULL="false" SEQUENCE="false"
+               COMMENT="JSON array of page numbers"/>
+        <FIELD NAME="quality_score"       TYPE="number" LENGTH="5"   DECIMALS="2" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"         TYPE="int"    LENGTH="10"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_question" TYPE="foreign" FIELDS="questionid" REFTABLE="studyquestai_questions" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="question_version" UNIQUE="true" FIELDS="questionid, version_num"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_validation" COMMENT="Question validation decisions, quality scores, and repair history">
+      <FIELDS>
+        <FIELD NAME="id"                  TYPE="int"    LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="qversionid"          TYPE="int"    LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="decision"            TYPE="char"   LENGTH="20" NOTNULL="true" SEQUENCE="false"
+               COMMENT="accepted, repaired, accept, repair, reject"/>
+        <FIELD NAME="reasoning"           TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="solved_index"        TYPE="int"    LENGTH="2"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="quality_score"       TYPE="number" LENGTH="5"  DECIMALS="2" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="repair_attempts"     TYPE="int"    LENGTH="5"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="issues_json"         TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="repair_history_json" TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"         TYPE="int"    LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_qversion" TYPE="foreign" FIELDS="qversionid" REFTABLE="studyquestai_qversions" REFFIELDS="id"/>
+      </KEYS>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_moodle_qmap" COMMENT="Mapping between StudyQuest question versions and Moodle native questions">
+      <FIELDS>
+        <FIELD NAME="id"                   TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="courseid"             TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="qversionid"           TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="moodle_questionid"    TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="moodle_qbankentryid"  TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="moodle_version"       TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="moodle_categoryid"    TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="moodle_answerids_json" TYPE="text" NOTNULL="false" SEQUENCE="false"
+               COMMENT="Ordered JSON array of mdl_question_answers.id matching options"/>
+        <FIELD NAME="timecreated"          TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_qversion" TYPE="foreign-unique" FIELDS="qversionid" REFTABLE="studyquestai_qversions" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="moodle_qbankentry" UNIQUE="false" FIELDS="moodle_qbankentryid"/>
+        <INDEX NAME="moodle_questionid" UNIQUE="false" FIELDS="moodle_questionid"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_doc_questions" COMMENT="Provenance linking documents/versions to persisted question versions">
+      <FIELDS>
+        <FIELD NAME="id"                TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="documentid"        TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="questionid"        TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="qversionid"        TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="was_selected"      TYPE="int"  LENGTH="1"  NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="chunk_id"          TYPE="char" LENGTH="50" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="source_pages_json" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="assoc_status"      TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="active" SEQUENCE="false"
+               COMMENT="active, quarantined, retired per-document association status"/>
+        <FIELD NAME="quarantine_reason" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"       TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_document" TYPE="foreign" FIELDS="documentid" REFTABLE="studyquestai_documents" REFFIELDS="id"/>
+        <KEY NAME="fk_question" TYPE="foreign" FIELDS="questionid" REFTABLE="studyquestai_questions" REFFIELDS="id"/>
+        <KEY NAME="fk_qversion" TYPE="foreign" FIELDS="qversionid" REFTABLE="studyquestai_qversions" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="doc_question_version" UNIQUE="true" FIELDS="documentid, questionid, qversionid"/>
+      </INDEXES>
+    </TABLE>
+
+    <!-- ====== Step 7: Student-Specific Diagnostic Assessment tables ====== -->
+
+    <TABLE NAME="studyquestai_assessments" COMMENT="Per-student assessment instances and lifecycle state">
+      <FIELDS>
+        <FIELD NAME="id"                TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="userid"            TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="courseid"          TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="folderid"          TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="documentid"        TYPE="int"  LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="doc_version"       TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="quiz_id"           TYPE="int"  LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="quiz_cmid"         TYPE="int"  LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="assessment_type"   TYPE="char" LENGTH="30" NOTNULL="true" DEFAULT="diagnostic" SEQUENCE="false"/>
+        <FIELD NAME="sequence_num"      TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="1" SEQUENCE="false"
+               COMMENT="Always 1 for initial diagnostic per doc version; >1 for future adaptive sets"/>
+        <FIELD NAME="status"            TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="preparing" SEQUENCE="false"
+               COMMENT="preparing, available, in_progress, completed, opted_out, failed"/>
+        <FIELD NAME="requested_count"   TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="10" SEQUENCE="false"/>
+        <FIELD NAME="actual_count"      TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="shortfall"         TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="bank_reused_count" TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="generated_count"   TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="history_status"    TYPE="char" LENGTH="40" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="job_id"            TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="error_message"     TYPE="text" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"       TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified"      TYPE="int"  LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_document" TYPE="foreign" FIELDS="documentid" REFTABLE="studyquestai_documents" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="student_doc_assessment_uniq" UNIQUE="true"
+               FIELDS="userid, courseid, folderid, documentid, assessment_type, sequence_num"/>
+        <INDEX NAME="course_user_status" UNIQUE="false" FIELDS="courseid, userid, status"/>
+        <INDEX NAME="quiz_cmid" UNIQUE="false" FIELDS="quiz_cmid"/>
+        <INDEX NAME="job_id" UNIQUE="false" FIELDS="job_id"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_assessment_questions" COMMENT="Exact question version and Moodle slot assignments per student assessment">
+      <FIELDS>
+        <FIELD NAME="id"                TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="assessmentid"      TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="questionid"        TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="qversionid"        TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="moodle_questionid" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="quiz_slot_id"      TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="slot_number"       TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"       TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_assessment" TYPE="foreign" FIELDS="assessmentid" REFTABLE="studyquestai_assessments" REFFIELDS="id"/>
+        <KEY NAME="fk_question"   TYPE="foreign" FIELDS="questionid"   REFTABLE="studyquestai_questions"   REFFIELDS="id"/>
+        <KEY NAME="fk_qversion"   TYPE="foreign" FIELDS="qversionid"   REFTABLE="studyquestai_qversions"   REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="assessment_question_uniq" UNIQUE="true" FIELDS="assessmentid, questionid"/>
+        <INDEX NAME="assessment_slot_uniq"     UNIQUE="true" FIELDS="assessmentid, slot_number"/>
+      </INDEXES>
+    </TABLE>
+
+    <!-- ====== Step 8: Persistent Student Response & Flag Extraction table ====== -->
+
+    <TABLE NAME="studyquestai_responses" COMMENT="Per-question student attempt responses, authoritative grading, flags, and evidence eligibility">
+      <FIELDS>
+        <FIELD NAME="id"                        TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="true"/>
+        <FIELD NAME="userid"                    TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="courseid"                  TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="assessmentid"              TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="folderid"                  TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="documentid"                TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="doc_version"               TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="quizid"                    TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="quizcmid"                  TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="quizattemptid"             TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="attempt_number"            TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="questionusageid"           TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="questionattemptid"         TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="slot_number"               TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="questionid"                TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="qversionid"                TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="version_num"               TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="moodle_questionid"         TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="topicid"                   TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="subtopicid"                TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="question_type"             TYPE="char"   LENGTH="50"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="difficulty"                TYPE="char"   LENGTH="20"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="learning_objective"        TYPE="text"                NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="selected_index"            TYPE="int"    LENGTH="5"   NOTNULL="false" SEQUENCE="false"
+               COMMENT="Effective 0-based submitted answer index within attempt _order"/>
+        <FIELD NAME="canonical_answer_index"    TYPE="int"    LENGTH="5"   NOTNULL="false" SEQUENCE="false"
+               COMMENT="0-based index within studyquestai_moodle_qmap moodle_answerids_json"/>
+        <FIELD NAME="selected_answerid"         TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="selected_answer_text"      TYPE="text"                NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="shuffle_order_json"        TYPE="text"                NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="correct_answerid"          TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="correct_answer_text"       TYPE="text"                NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="grading_state"             TYPE="char"   LENGTH="30"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="fraction"                  TYPE="number" LENGTH="10"  DECIMALS="7"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="awarded_marks"             TYPE="number" LENGTH="10"  DECIMALS="5"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="max_marks"                 TYPE="number" LENGTH="10"  DECIMALS="5"    NOTNULL="true"  DEFAULT="1.00000" SEQUENCE="false"/>
+        <FIELD NAME="response_outcome"          TYPE="char"   LENGTH="20"  NOTNULL="true"  SEQUENCE="false"
+               COMMENT="correct, incorrect, partially_correct, unanswered, ungraded"/>
+        <FIELD NAME="flagged"                   TYPE="int"    LENGTH="1"   NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="evidence_status"           TYPE="char"   LENGTH="20"  NOTNULL="true"  DEFAULT="excluded" SEQUENCE="false"
+               COMMENT="eligible, pending_review, excluded"/>
+        <FIELD NAME="evidence_exclusion_reason" TYPE="char"   LENGTH="100" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="submitted_at"              TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"               TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified"              TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="original_qversionid"       TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_grading_state"    TYPE="char"   LENGTH="30"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_fraction"         TYPE="number" LENGTH="10"  DECIMALS="7"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_awarded_marks"    TYPE="number" LENGTH="10"  DECIMALS="5"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="challenge_status"          TYPE="char"   LENGTH="30"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="resolution_status"         TYPE="char"   LENGTH="40"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="active_qreviewid"          TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="synced_from_review_at"     TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary"       TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_assessment" TYPE="foreign" FIELDS="assessmentid" REFTABLE="studyquestai_assessments" REFFIELDS="id"/>
+        <KEY NAME="fk_document"   TYPE="foreign" FIELDS="documentid"   REFTABLE="studyquestai_documents"   REFFIELDS="id"/>
+        <KEY NAME="fk_question"   TYPE="foreign" FIELDS="questionid"   REFTABLE="studyquestai_questions"   REFFIELDS="id"/>
+        <KEY NAME="fk_qversion"   TYPE="foreign" FIELDS="qversionid"   REFTABLE="studyquestai_qversions"   REFFIELDS="id"/>
+        <KEY NAME="fk_topic"      TYPE="foreign" FIELDS="topicid"      REFTABLE="studyquestai_topics"      REFFIELDS="id"/>
+        <KEY NAME="fk_subtopic"   TYPE="foreign" FIELDS="subtopicid"   REFTABLE="studyquestai_topics"      REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="questionattemptid_uniq" UNIQUE="true"  FIELDS="questionattemptid"/>
+        <INDEX NAME="course_user"            UNIQUE="false" FIELDS="courseid, userid"/>
+        <INDEX NAME="course_topic_type"      UNIQUE="false" FIELDS="courseid, topicid, question_type"/>
+        <INDEX NAME="user_topic_subtopic"    UNIQUE="false" FIELDS="userid, courseid, topicid, subtopicid"/>
+        <INDEX NAME="course_qversion"        UNIQUE="false" FIELDS="courseid, qversionid"/>
+        <INDEX NAME="quizattempt_idx"        UNIQUE="false" FIELDS="quizattemptid"/>
+        <INDEX NAME="course_assessment"      UNIQUE="false" FIELDS="courseid, assessmentid"/>
+        <INDEX NAME="evidence_flag_idx"      UNIQUE="false" FIELDS="courseid, evidence_status, flagged"/>
+      </INDEXES>
+    </TABLE>
+
+    <!-- ====== Step 9A: Course-level Quiz Review Configuration table ====== -->
+
+    <TABLE NAME="studyquestai_review_cfg" COMMENT="Per-course default quiz review settings for StudyQuest AI diagnostic/adaptive assessments">
+      <FIELDS>
+        <FIELD NAME="id"                   TYPE="int" LENGTH="10" NOTNULL="true"  SEQUENCE="true"/>
+        <FIELD NAME="courseid"             TYPE="int" LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="allow_attempt_review" TYPE="int" LENGTH="1"  NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="show_correctness"     TYPE="int" LENGTH="1"  NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="show_marks"           TYPE="int" LENGTH="1"  NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="show_right_answer"    TYPE="int" LENGTH="1"  NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="show_feedback"        TYPE="int" LENGTH="1"  NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="investigation_mode"   TYPE="char" LENGTH="20" NOTNULL="true"  DEFAULT="manual" SEQUENCE="false"/>
+        <FIELD NAME="max_concurrent_jobs"  TYPE="int" LENGTH="4"  NOTNULL="true"  DEFAULT="2" SEQUENCE="false"/>
+        <FIELD NAME="auto_retry_enabled"   TYPE="int" LENGTH="1"  NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="max_retry_attempts"   TYPE="int" LENGTH="4"  NOTNULL="true"  DEFAULT="3" SEQUENCE="false"/>
+        <FIELD NAME="daily_job_limit"      TYPE="int" LENGTH="10" NOTNULL="true"  DEFAULT="50" SEQUENCE="false"/>
+        <FIELD NAME="modifiedby"           TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"          TYPE="int" LENGTH="10" NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified"         TYPE="int" LENGTH="10" NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="courseid_uniq" UNIQUE="true" FIELDS="courseid"/>
+      </INDEXES>
+    </TABLE>
+
+    <!-- ====== Step 9B-9H: Student Challenge, AI Reevaluation, Correction & Regrading tables ====== -->
+
+    <TABLE NAME="studyquestai_qreviews" COMMENT="Consolidated question-version reviews scoped by course, question version, and source document">
+      <FIELDS>
+        <FIELD NAME="id"                          TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="true"/>
+        <FIELD NAME="courseid"                    TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="questionid"                  TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="qversionid"                  TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="documentid"                  TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="doc_version"                 TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="review_round"                TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="parent_qreviewid"            TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="review_status"               TYPE="char"   LENGTH="35"  NOTNULL="true"  DEFAULT="submitted" SEQUENCE="false"/>
+        <FIELD NAME="challenge_count"             TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="distinct_student_count"      TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="reported_reasons_json"       TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="priority_score"              TYPE="number" LENGTH="8"   DECIMALS="4"    NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="ai_job_id"                   TYPE="char"   LENGTH="64"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_verdict"                  TYPE="char"   LENGTH="20"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_defect_categories_json"   TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_solved_indices_json"      TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_original_key_assessment"  TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_grounding_assessment"     TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_justification"            TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_source_excerpts_json"     TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_proposed_resolution"      TYPE="char"   LENGTH="50"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_proposed_correction_json" TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_validation_result_json"   TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_regrading_compatible"     TYPE="int"    LENGTH="1"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_confidence_note"          TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_provider"                 TYPE="char"   LENGTH="50"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_model"                    TYPE="char"   LENGTH="100" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_reviewed_at"              TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_error"                    TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="teacher_decision"            TYPE="char"   LENGTH="40"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="teacher_userid"              TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="teacher_rationale"           TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="teacher_edited_json"         TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="teacher_decided_at"          TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="resolution_policy"           TYPE="char"   LENGTH="50"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="accepted_answer_indices_json" TYPE="text"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="corrected_qversionid"        TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="replacement_questionid"      TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="replacement_qversionid"      TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="regrading_status"            TYPE="char"   LENGTH="30"  NOTNULL="true"  DEFAULT="not_needed" SEQUENCE="false"/>
+        <FIELD NAME="affected_students_count"     TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="affected_attempts_count"     TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="regraded_attempts_count"     TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="deferred_attempts_count"     TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="regrade_summary_json"        TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"                 TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified"                TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="resolved_at"                 TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary"     TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_question" TYPE="foreign" FIELDS="questionid" REFTABLE="studyquestai_questions" REFFIELDS="id"/>
+        <KEY NAME="fk_qversion" TYPE="foreign" FIELDS="qversionid" REFTABLE="studyquestai_qversions" REFFIELDS="id"/>
+        <KEY NAME="fk_document" TYPE="foreign" FIELDS="documentid" REFTABLE="studyquestai_documents" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="qver_doc_round_uniq" UNIQUE="true"  FIELDS="courseid, qversionid, documentid, doc_version, review_round"/>
+        <INDEX NAME="course_status"       UNIQUE="false" FIELDS="courseid, review_status"/>
+        <INDEX NAME="ai_job_idx"          UNIQUE="false" FIELDS="ai_job_id"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_challenges" COMMENT="Individual student challenge submissions and confirmed/promoted flag reports">
+      <FIELDS>
+        <FIELD NAME="id"                       TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="true"/>
+        <FIELD NAME="courseid"                 TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="userid"                   TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="assessmentid"             TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="folderid"                 TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="quizid"                   TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="quizattemptid"            TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="questionattemptid"        TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="slot_number"              TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="questionid"               TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="qversionid"               TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="moodle_questionid"        TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="documentid"               TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="doc_version"              TYPE="int"    LENGTH="10" NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="qreviewid"                TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="source_mode"              TYPE="char"   LENGTH="30" NOTNULL="true"  DEFAULT="student_challenge" SEQUENCE="false"/>
+        <FIELD NAME="challenge_reason"         TYPE="char"   LENGTH="50" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="student_explanation"      TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_selected_index"  TYPE="int"    LENGTH="5"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_canonical_index" TYPE="int"    LENGTH="5"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_selected_text"   TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_grading_state"   TYPE="char"   LENGTH="30" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_fraction"        TYPE="number" LENGTH="10" DECIMALS="7"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_awarded_marks"   TYPE="number" LENGTH="10" DECIMALS="5"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_max_marks"       TYPE="number" LENGTH="10" DECIMALS="5"    NOTNULL="true"  DEFAULT="1.00000" SEQUENCE="false"/>
+        <FIELD NAME="revised_fraction"         TYPE="number" LENGTH="10" DECIMALS="7"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="revised_awarded_marks"    TYPE="number" LENGTH="10" DECIMALS="5"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_flagged"         TYPE="int"    LENGTH="1"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="was_unanswered"           TYPE="int"    LENGTH="1"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="status"                   TYPE="char"   LENGTH="35" NOTNULL="true"  DEFAULT="submitted" SEQUENCE="false"/>
+        <FIELD NAME="resolution_note"          TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="resolved_at"              TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"              TYPE="int"    LENGTH="10" NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified"             TYPE="int"    LENGTH="10" NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary"     TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_qreview"  TYPE="foreign" FIELDS="qreviewid"  REFTABLE="studyquestai_qreviews"  REFFIELDS="id"/>
+        <KEY NAME="fk_question" TYPE="foreign" FIELDS="questionid" REFTABLE="studyquestai_questions" REFFIELDS="id"/>
+        <KEY NAME="fk_qversion" TYPE="foreign" FIELDS="qversionid" REFTABLE="studyquestai_qversions" REFFIELDS="id"/>
+        <KEY NAME="fk_document" TYPE="foreign" FIELDS="documentid" REFTABLE="studyquestai_documents" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="user_qatt_uniq"     UNIQUE="true"  FIELDS="userid, questionattemptid"/>
+        <INDEX NAME="course_user_status" UNIQUE="false" FIELDS="courseid, userid, status"/>
+        <INDEX NAME="course_qreview"     UNIQUE="false" FIELDS="courseid, qreviewid"/>
+        <INDEX NAME="course_qver_doc"    UNIQUE="false" FIELDS="courseid, qversionid, documentid, doc_version"/>
+        <INDEX NAME="quizattempt_idx"    UNIQUE="false" FIELDS="quizattemptid"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_review_audit" COMMENT="Immutable audit trail for challenge, AI review, teacher decision, and regrade actions">
+      <FIELDS>
+        <FIELD NAME="id"                       TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="true"/>
+        <FIELD NAME="courseid"                 TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="qreviewid"                TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="challengeid"              TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="actor_userid"             TYPE="int"    LENGTH="10" NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="action"                   TYPE="char"   LENGTH="60" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="old_status"               TYPE="char"   LENGTH="40" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="new_status"               TYPE="char"   LENGTH="40" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="quizattemptid"            TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="questionattemptid"        TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="responseid"               TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_qversionid"      TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="new_qversionid"           TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_fraction"        TYPE="number" LENGTH="10" DECIMALS="7"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="new_fraction"             TYPE="number" LENGTH="10" DECIMALS="7"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_evidence_status" TYPE="char"   LENGTH="20" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="new_evidence_status"      TYPE="char"   LENGTH="20" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="details_json"             TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"              TYPE="int"    LENGTH="10" NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary"    TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_qreview" TYPE="foreign" FIELDS="qreviewid" REFTABLE="studyquestai_qreviews" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="course_qreview" UNIQUE="false" FIELDS="courseid, qreviewid"/>
+        <INDEX NAME="challenge_idx"  UNIQUE="false" FIELDS="challengeid"/>
+        <INDEX NAME="action_time"    UNIQUE="false" FIELDS="courseid, action, timecreated"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_regrade_items" COMMENT="Recoverable per-attempt regrade and evidence synchronization records with original snapshots">
+      <FIELDS>
+        <FIELD NAME="id"                        TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="true"/>
+        <FIELD NAME="qreviewid"                 TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="courseid"                  TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="userid"                    TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="assessmentid"              TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="quizid"                    TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="quizattemptid"             TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="questionusageid"           TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="questionattemptid"         TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="slot_number"               TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="responseid"                TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_qversionid"       TYPE="int"    LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="original_moodle_questionid" TYPE="int"   LENGTH="10" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="original_grading_state"    TYPE="char"   LENGTH="30" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_fraction"         TYPE="number" LENGTH="10" DECIMALS="7"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_awarded_marks"    TYPE="number" LENGTH="10" DECIMALS="5"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="original_max_marks"        TYPE="number" LENGTH="10" DECIMALS="5"    NOTNULL="true"  DEFAULT="1.00000" SEQUENCE="false"/>
+        <FIELD NAME="original_evidence_status"  TYPE="char"   LENGTH="20" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="applied_qversionid"        TYPE="int"    LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="new_grading_state"         TYPE="char"   LENGTH="30" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="new_fraction"              TYPE="number" LENGTH="10" DECIMALS="7"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="new_awarded_marks"         TYPE="number" LENGTH="10" DECIMALS="5"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="new_max_marks"             TYPE="number" LENGTH="10" DECIMALS="5"    NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="new_evidence_status"       TYPE="char"   LENGTH="20" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="resolution_policy"         TYPE="char"   LENGTH="50" NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="status"                    TYPE="char"   LENGTH="35" NOTNULL="true"  DEFAULT="pending" SEQUENCE="false"/>
+        <FIELD NAME="note"                      TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="attempt_was_active"        TYPE="int"    LENGTH="1"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"               TYPE="int"    LENGTH="10" NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified"              TYPE="int"    LENGTH="10" NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary"    TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_qreview" TYPE="foreign" FIELDS="qreviewid" REFTABLE="studyquestai_qreviews" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="qreview_qatt_uniq" UNIQUE="true"  FIELDS="qreviewid, questionattemptid"/>
+        <INDEX NAME="course_status"     UNIQUE="false" FIELDS="courseid, status"/>
+        <INDEX NAME="quizattempt_idx"   UNIQUE="false" FIELDS="quizattemptid"/>
+        <INDEX NAME="response_idx"      UNIQUE="false" FIELDS="responseid"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="studyquestai_inv_jobs" COMMENT="Step 9I persistent priority-based queue for asynchronous AI question investigations">
+      <FIELDS>
+        <FIELD NAME="id"                 TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="true"/>
+        <FIELD NAME="job_uid"            TYPE="char"   LENGTH="64"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="courseid"           TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="qreviewid"          TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="review_round"       TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="qversionid"         TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="documentid"         TYPE="int"    LENGTH="10"  NOTNULL="true"  SEQUENCE="false"/>
+        <FIELD NAME="doc_version"        TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="1" SEQUENCE="false"/>
+        <FIELD NAME="priority_score"     TYPE="number" LENGTH="8"   DECIMALS="4"    NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="review_timecreated" TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="job_status"         TYPE="char"   LENGTH="30"  NOTNULL="true"  DEFAULT="queued" SEQUENCE="false"/>
+        <FIELD NAME="trigger_source"     TYPE="char"   LENGTH="40"  NOTNULL="true"  DEFAULT="manual_single" SEQUENCE="false"/>
+        <FIELD NAME="requested_by"       TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="attempt_count"      TYPE="int"    LENGTH="4"   NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="max_attempts"       TYPE="int"    LENGTH="4"   NOTNULL="true"  DEFAULT="3" SEQUENCE="false"/>
+        <FIELD NAME="next_retry_at"      TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="lease_owner"        TYPE="char"   LENGTH="64"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="lease_expires_at"   TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="backend_job_id"     TYPE="char"   LENGTH="64"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="last_error"         TYPE="text"   NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="error_category"     TYPE="char"   LENGTH="30"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_provider"        TYPE="char"   LENGTH="50"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="ai_model"           TYPE="char"   LENGTH="100" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="callback_synced"    TYPE="int"    LENGTH="1"   NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated"        TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timestarted"        TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecompleted"      TYPE="int"    LENGTH="10"  NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timemodified"       TYPE="int"    LENGTH="10"  NOTNULL="true"  DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary"    TYPE="primary" FIELDS="id"/>
+        <KEY NAME="fk_qreview" TYPE="foreign" FIELDS="qreviewid" REFTABLE="studyquestai_qreviews" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="job_uid_uniq"       UNIQUE="true"  FIELDS="job_uid"/>
+        <INDEX NAME="course_status_prio" UNIQUE="false" FIELDS="courseid, job_status, priority_score"/>
+        <INDEX NAME="qreview_status_idx" UNIQUE="false" FIELDS="qreviewid, job_status"/>
+        <INDEX NAME="retry_due_idx"      UNIQUE="false" FIELDS="job_status, next_retry_at"/>
+      </INDEXES>
+    </TABLE>
+
+  </TABLES>
+</XMLDB>

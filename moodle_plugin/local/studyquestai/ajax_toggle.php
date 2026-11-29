@@ -1,4 +1,5 @@
 <?php
+// local/studyquestai/ajax_toggle.php
 define('AJAX_SCRIPT', true);
 require_once('../../config.php');
 require_once($CFG->dirroot . '/local/studyquestai/lib.php');
@@ -28,6 +29,7 @@ if (!$record) {
     $record->sectionid    = $cm->section;
     $record->contextid    = $context->id;
     $record->ai_enabled   = 0;
+    $record->bank_status  = 'idle';
     $record->timecreated  = time();
     $record->timemodified = time();
     $record->id           = $DB->insert_record('studyquestai_folder', $record);
@@ -35,23 +37,28 @@ if (!$record) {
 
 if (!$enabled) {
     $record->ai_enabled   = 0;
+    $record->bank_status  = 'idle';
+    $record->latest_job_id = null;
     $record->timemodified = time();
     $DB->update_record('studyquestai_folder', $record);
     echo json_encode(['status' => 'ok']);
     exit;
 }
 
-// Find the first PDF in the folder
+// Find the first non-AI PDF in the folder
 $fs    = get_file_storage();
 $files = $fs->get_area_files($context->id, 'mod_folder', 'content', 0, 'filename', false);
 
 $pdf_url = null;
 foreach ($files as $file) {
-    if (strtolower(pathinfo($file->get_filename(), PATHINFO_EXTENSION)) === 'pdf') {
-        // Build the webservice pluginfile URL — Flask will auth with its own token
+    $fname = $file->get_filename();
+    if ($fname === 'AI_Study_Notes.pdf' || $fname === 'AI_Study_Notes.md') {
+        continue;
+    }
+    if (strtolower(pathinfo($fname, PATHINFO_EXTENSION)) === 'pdf') {
         $pdf_url = (string) moodle_url::make_webservice_pluginfile_url(
             $context->id, 'mod_folder', 'content', 0,
-            $file->get_filepath(), $file->get_filename()
+            $file->get_filepath(), $fname
         );
         $record->pdf_url = $pdf_url;
         break;
@@ -63,81 +70,100 @@ if (!$pdf_url) {
     exit;
 }
 
-// Call Flask /generate — Flask handles its own Moodle auth
+// Call Python backend /generate in diagnostic bank-preparation mode
+// (generates notes + persistent question bank without creating a redundant common quiz).
 $payload = json_encode([
-    'pdf_url'           => $pdf_url,
-    'folder_id'         => $cm->id,
-    'course_id'         => $course_id,
-    'section_id'        => (int)$cm->section,
-    'folder_context_id' => (int)$context->id,
+    'pdf_url'             => $pdf_url,
+    'folder_id'           => $cm->id,
+    'course_id'           => $course_id,
+    'section_id'          => (int)$cm->section,
+    'folder_context_id'   => (int)$context->id,
+    'publish_common_quiz' => false,
 ]);
 
 $ch = curl_init(STUDYQUESTAI_FLASK_URL . '/generate');
 curl_setopt_array($ch, [
     CURLOPT_POST           => true,
     CURLOPT_POSTFIELDS     => $payload,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'Host: localhost'],
+    CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
     CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_TIMEOUT        => 180,
+    CURLOPT_TIMEOUT        => 30,
 ]);
 $response  = curl_exec($ch);
 $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 $curl_err  = curl_error($ch);
 curl_close($ch);
 
-if ($curl_err || $http_code !== 200) {
+if ($curl_err) {
+    $record->bank_status  = 'failed';
+    $record->last_error   = "AI backend cURL error: $curl_err";
+    $record->timemodified = time();
+    $DB->update_record('studyquestai_folder', $record);
+    echo json_encode(['status' => 'error', 'error' => "AI backend cURL error: $curl_err"]);
+    exit;
+}
+
+$result = is_string($response) ? json_decode($response, true) : null;
+
+// Asynchronous path: HTTP 202 accepted
+if ($http_code === 202 && isset($result['job_id'])) {
+    $job_id = $result['job_id'];
+
+    $record->ai_enabled    = 1;
+    $record->bank_status   = 'preparing';
+    $record->latest_job_id = $job_id;
+    $record->last_error    = null;
+    $record->timemodified  = time();
+    $DB->update_record('studyquestai_folder', $record);
+
+    if (!isset($SESSION->sqai_pending_jobs)) {
+        $SESSION->sqai_pending_jobs = [];
+    }
+    $SESSION->sqai_pending_jobs[$folder_id] = [
+        'job_id'    => $job_id,
+        'course_id' => $course_id,
+        'started'   => time(),
+    ];
+
+    echo json_encode([
+        'status'    => 'processing',
+        'job_id'    => $job_id,
+        'folder_id' => $folder_id,
+        'course_id' => $course_id,
+        'message'   => 'Preparing study notes and persistent question bank…',
+    ]);
+    exit;
+}
+
+// Synchronous compatibility fallback
+if ($http_code !== 200 || !$result) {
     $flask_body = is_string($response) ? substr($response, 0, 300) : '';
-    echo json_encode(['status' => 'error', 'error' => "Flask error (HTTP $http_code): $curl_err | $flask_body"]);
+    $err_msg = $result['error'] ?? "AI backend error (HTTP $http_code): $flask_body";
+    $record->bank_status  = 'failed';
+    $record->last_error   = $err_msg;
+    $record->timemodified = time();
+    $DB->update_record('studyquestai_folder', $record);
+    echo json_encode(['status' => 'error', 'error' => $err_msg]);
     exit;
 }
 
-$result = json_decode($response, true);
-if (!$result) {
-    echo json_encode(['status' => 'error', 'error' => 'Invalid JSON from Flask']);
-    exit;
+$record->ai_enabled    = 1;
+$record->bank_status   = 'ready';
+$record->latest_job_id = null;
+$record->last_error    = null;
+if (!empty($result['document']['document_id'])) {
+    $record->document_id = (int)$result['document']['document_id'];
 }
-
-$record->ai_enabled   = 1;
-$record->quiz_id      = $result['quiz_cmid'] ?? null;
+if (!empty($result['quiz_cmid'])) {
+    $record->quiz_id = (int)$result['quiz_cmid'];
+}
 $record->timemodified = time();
 $DB->update_record('studyquestai_folder', $record);
 
-// ── Move AI notes out of folder content → plugin file area ────────────────
-// Flask uploads notes into mod_folder/content, which makes the file visible
-// to all students in the folder listing. We move it to local_studyquestai/notes
-// so only opted-in students can access it (via the pluginfile callback).
-if (!empty($result['notes_uploaded'])) {
-    $course_context = context_course::instance($course_id);
-    $folder_files   = $fs->get_area_files($context->id, 'mod_folder', 'content',
-                                           0, 'filename', false);
-    foreach ($folder_files as $ffile) {
-        $fname = $ffile->get_filename();
-        if ($fname === 'AI_Study_Notes.pdf' || $fname === 'AI_Study_Notes.md') {
-            // Clear any previous notes for this folder in the plugin area
-            $fs->delete_area_files($course_context->id, 'local_studyquestai', 'notes', $cm->id);
-            // Copy to plugin-managed file area
-            $fs->create_file_from_storedfile([
-                'contextid' => $course_context->id,
-                'component' => 'local_studyquestai',
-                'filearea'  => 'notes',
-                'itemid'    => $cm->id,
-                'filepath'  => '/',
-                'filename'  => $fname,
-            ], $ffile);
-            // Remove from folder content (hides it from folder listing)
-            $ffile->delete();
-            break;
-        }
-    }
-}
-
-// ── Set quiz to stealth mode ───────────────────────────────────────────────
-// visibleoncoursepage=0 means the quiz won't appear in the course section
-// listing, but students who have the URL (from opting in) can still access it.
-if (!empty($result['quiz_cmid'])) {
-    $DB->set_field('course_modules', 'visibleoncoursepage', 0,
-                   ['id' => $result['quiz_cmid']]);
-}
-
-echo json_encode(['status' => 'ok', 'quiz_cmid' => $result['quiz_cmid'] ?? null]);
+echo json_encode([
+    'status'      => 'ok',
+    'bank_status' => 'ready',
+    'document_id' => $record->document_id ?? null,
+    'quiz_cmid'   => $result['quiz_cmid'] ?? null,
+]);
 exit;

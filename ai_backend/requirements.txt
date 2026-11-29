@@ -1,4 +1,11 @@
-flask
+fastapi
+uvicorn[standard]
+python-dotenv
 requests
 google-genai
+groq
 reportlab
+PyMuPDF
+pytest
+httpx
+sentence-transformers
