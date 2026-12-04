@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Student** | Kriti Rai |
+| **Student** | Subham Dangar |
 | **Supervisor** | Professor Chiranjoy Chattopadhyay |
-| **Department** | School of Computing and Data Sciences |
+| **Department** | Computer Science |
 | **Degree** | Bachelor of Science |
 
 ---
