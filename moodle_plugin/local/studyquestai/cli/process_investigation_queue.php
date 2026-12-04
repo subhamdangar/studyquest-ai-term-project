@@ -59,12 +59,14 @@ do {
         break;
     }
 
-    // Continue watching only if queued/running jobs remain for the scoped course(s).
-    $where = "job_status IN ('queued', 'running')";
-    $params = [];
+    // Continue watching while queued/running jobs OR retries due within 45 seconds remain for the scoped course(s).
+    $now = time();
+    $retry_horizon = min($deadline, $now + 45);
+    $where = "(job_status IN ('queued', 'running') OR (job_status = 'retry_scheduled' AND (next_retry_at IS NULL OR next_retry_at <= ?)))";
+    $params = [$retry_horizon];
     if ($course_id !== null) {
         $where = "courseid = ? AND " . $where;
-        $params[] = $course_id;
+        array_unshift($params, $course_id);
     }
     $remaining = (int)$DB->count_records_select('studyquestai_inv_jobs', $where, $params);
     if ($remaining <= 0) {

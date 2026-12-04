@@ -82,7 +82,7 @@ function local_studyquestai_after_require_login($courseorid, $autologinguest, $c
 
     $denial_reason = null;
     if ((int)$assessment->userid !== (int)$USER->id) {
-        $denial_reason = 'This personalized diagnostic assessment belongs to another student.';
+        $denial_reason = 'This personalized assessment belongs to another student.';
     } else {
         $opted_in = $DB->record_exists('studyquestai_optin', [
             'folderid' => (int)$assessment->folderid,
@@ -90,7 +90,7 @@ function local_studyquestai_after_require_login($courseorid, $autologinguest, $c
             'optin'    => 1,
         ]);
         if (!$opted_in || !in_array($assessment->status, ['available', 'in_progress', 'completed'], true)) {
-            $denial_reason = 'Your StudyQuest AI opt-in must be enabled to access this diagnostic assessment.';
+            $denial_reason = 'Your StudyQuest AI opt-in must be enabled to access this personalized assessment.';
         }
     }
 
@@ -520,6 +520,8 @@ function local_studyquestai_render_student_diagnostic_view(int $folder_cmid, int
     }
 
     echo '<div style="margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">';
+    echo '<a href="' . (new moodle_url('/local/studyquestai/mastery.php', ['courseid' => $course_id]))->out(false) . '">My Learning Progress</a> ';
+    echo '<a href="' . (new moodle_url('/local/studyquestai/recommendations.php', ['courseid' => $course_id]))->out(false) . '">My Recommended Learning Plan</a> ';
     echo '<a href="' . (new moodle_url('/local/studyquestai/my_reviews.php', ['courseid' => $course_id]))->out(false) . '" style="font-size:13px;font-weight:600;color:#0073aa;">📝 My Question Reviews</a>';
     echo '<button onclick="sqaiOptin(' . $folder_cmid . ', false)" style="padding:6px 14px;background:#bbb;color:white;border:none;border-radius:6px;cursor:pointer;font-size:12px;">Opt out of AI content</button>';
     echo '</div>';
@@ -530,6 +532,15 @@ function local_studyquestai_render_student_diagnostic_view(int $folder_cmid, int
  */
 function local_studyquestai_extend_navigation_course($navigation, $course, $context)
 {
+    if (has_capability('local/studyquestai:viewquestionbank', $context)) {
+        $navigation->add_node(navigation_node::create(
+            'My Learning Progress', new moodle_url('/local/studyquestai/mastery.php', ['courseid' => $course->id]),
+            navigation_node::TYPE_CUSTOM, null, 'sqai_mastery'));
+        $navigation->add_node(navigation_node::create('Recommended learning plan',
+            new moodle_url('/local/studyquestai/recommendations.php', ['courseid' => $course->id]),
+            navigation_node::TYPE_CUSTOM, null, 'sqai_recommendations'));
+    }
+
     if (has_capability('moodle/course:viewhiddenactivities', $context)) {
         $navigation->add_node(navigation_node::create(
             '🤖 AI Analytics',

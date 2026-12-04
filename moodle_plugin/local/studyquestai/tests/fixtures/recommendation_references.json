@@ -1,0 +1,57 @@
+{
+  "source": "Independent Python fractions and math implementation of user-supplied Step11 equations",
+  "rahul_svm": [
+    {
+      "type": "conceptual",
+      "type_c": 3,
+      "type_w": 4,
+      "joint_c": 1,
+      "joint_w": 2,
+      "combined_deficit": 0.6982456140350877,
+      "exploitation_score": 0.2618421052631579,
+      "normalized_uncertainty": 0.6928203230275509,
+      "exploration_score": 0.5757465184418767,
+      "base_priority": 0.3560134292167735,
+      "preferred_difficulty": 1.471794871794872
+    },
+    {
+      "type": "numerical",
+      "type_c": 1,
+      "type_w": 5,
+      "joint_c": 0,
+      "joint_w": 0,
+      "combined_deficit": 0.8016431924882629,
+      "exploitation_score": 0.0,
+      "normalized_uncertainty": 1.0,
+      "exploration_score": 0.8522727272727273,
+      "base_priority": 0.2556818181818182,
+      "preferred_difficulty": 1.3333333333333333
+    },
+    {
+      "type": "application",
+      "type_c": 1,
+      "type_w": 7,
+      "joint_c": 0,
+      "joint_w": 3,
+      "combined_deficit": 0.8157665340155391,
+      "exploitation_score": 0.3059124502558272,
+      "normalized_uncertainty": 0.565685424949238,
+      "exploration_score": 0.49388689024414245,
+      "base_priority": 0.3623047822523217,
+      "preferred_difficulty": 1.3531135531135532
+    },
+    {
+      "type": "interpretation",
+      "type_c": 1,
+      "type_w": 8,
+      "joint_c": 0,
+      "joint_w": 4,
+      "combined_deficit": 0.8284045271997079,
+      "exploitation_score": 0.3681797898665369,
+      "normalized_uncertainty": 0.4879500364742666,
+      "exploration_score": 0.4301247886453357,
+      "base_priority": 0.38676328950017647,
+      "preferred_difficulty": 1.3333333333333333
+    }
+  ]
+}

@@ -4,6 +4,8 @@ moodle_custom/
 
 # Environment / secrets
 .env
+.env.*
+!.env.example
 
 # Python
 __pycache__/
@@ -13,6 +15,7 @@ __pycache__/
 venv/
 dist/
 build/
+.pytest_cache/
 
 # Jupyter
 .ipynb_checkpoints/
@@ -45,3 +48,22 @@ report/main.pdf
 
 # Backend local ephemeral metadata
 ai_backend/data/
+
+# Database exports and snapshots
+*.sql
+*.dump
+*.sqlite
+
+# Internal verification reports, DB baselines, and audit outputs
+report/bug01_highest_grade_fix/
+report/full_system_verification/
+report/step10/
+report/step11*/
+report/step12*/
+report/github_readiness_audit/
+report/
+
+# Temporary experimental files
+Temp_test/
+groq_question_bank.py
+question_bank_state.json

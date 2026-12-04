@@ -442,7 +442,8 @@ class question_correction_service {
                         'new_status' => 'deferred',
                         'details'    => ['rationale' => $rationale],
                     ]);
-                    $tx->allow_commit();
+                    mastery_service::request_course($course_id, 'teacher_resolution');
+                $tx->allow_commit();
                     return [
                         'status'        => 'ok',
                         'qreview_id'    => $qreview_id,
@@ -777,6 +778,7 @@ class question_correction_service {
                 ],
             ]);
 
+                mastery_service::request_course($course_id, 'teacher_resolution');
                 $tx->allow_commit();
             } catch (\Throwable $e) {
                 $tx->rollback($e);

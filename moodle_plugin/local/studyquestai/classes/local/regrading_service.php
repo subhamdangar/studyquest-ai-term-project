@@ -884,6 +884,7 @@ class regrading_service {
                 $rv_fresh->timemodified = $now;
                 $DB->update_record('studyquestai_qreviews', $rv_fresh);
 
+                mastery_service::request_course($course_id, 'historical_regrade');
                 $transaction->allow_commit();
             } catch (\Throwable $e) {
                 $transaction->rollback($e);

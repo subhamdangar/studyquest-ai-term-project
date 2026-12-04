@@ -114,6 +114,20 @@ try {
         }
 
         $res = question_bank_service::retrieve_questions($filters, (bool)$auth->can_view_answers);
+        if (!$auth->can_view_answers) {
+            // A catalogue lookup is not a quiz exposure. Return metadata only;
+            // individual assessment/review endpoints provide assigned content.
+            $assigned=$DB->get_fieldset_sql('SELECT DISTINCT aq.questionid FROM {studyquestai_assessment_questions} aq
+                JOIN {studyquestai_assessments} a ON a.id=aq.assessmentid WHERE a.courseid=? AND a.userid=?',
+                [$course_id,$auth->userid]);
+            $visible=array_fill_keys($assigned,true);
+            foreach ($res['questions'] as &$entry) {
+                if (!isset($visible[$entry['question_id']])) {
+                    unset($entry['question'], $entry['options'], $entry['validation'], $entry['moodle_mapping']);
+                }
+            }
+            unset($entry);
+        }
         echo json_encode($res);
         exit;
     }

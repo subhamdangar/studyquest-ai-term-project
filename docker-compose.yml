@@ -43,7 +43,9 @@ services:
     ports:
       - "5001:5001"
     environment:
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GROQ_API_KEY
+      - GEMINI_API_KEY
+      - ENABLE_GEMINI_FALLBACK=${ENABLE_GEMINI_FALLBACK:-false}
       - MOODLE_URL=http://host.docker.internal:8080
       - MOODLE_USER=${MOODLE_USER}
       - MOODLE_PASS=${MOODLE_PASS}

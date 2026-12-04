@@ -857,6 +857,7 @@ class question_bank_service {
                 ];
             }
 
+            mastery_service::request_course($course_id, 'question_bank_change');
             $transaction->allow_commit();
         } catch (\Throwable $e) {
             $transaction->rollback($e);
@@ -1255,6 +1256,7 @@ class question_bank_service {
             $q->status = $new_status;
             $q->timemodified = time();
             $DB->update_record('studyquestai_questions', $q);
+            mastery_service::request_course($course_id, 'question_bank_change');
             $transaction->allow_commit();
         } catch (\Throwable $e) {
             $transaction->rollback($e);
@@ -1327,6 +1329,7 @@ class question_bank_service {
                     $updated++;
                 }
             }
+            mastery_service::request_course($course_id, 'document_association_change');
             $tx->allow_commit();
         } catch (\Throwable $e) {
             $tx->rollback($e);

@@ -749,6 +749,27 @@ class response_service {
                         }
                     }
 
+                    // Step 10 compatibility: a metadata-only approval does not replace the native
+                    // attempted question. Retain the last approved metadata when backfill reloads
+                    // the original native version, including during a later unresolved review.
+                    if ($has_step9_tables && !empty($check_qvid) && $doc_id) {
+                        $metadatareviews = $DB->get_records_sql(
+                            "SELECT v.id, v.question_type, v.difficulty, v.learning_objective
+                               FROM {studyquestai_qreviews} qr
+                               JOIN {studyquestai_qversions} v ON v.id = qr.corrected_qversionid
+                              WHERE qr.courseid = ? AND qr.qversionid = ? AND qr.documentid = ?
+                                AND qr.review_status = 'corrected' AND qr.resolution_policy = 'metadata_only_sync'
+                                AND v.questionid = ?
+                           ORDER BY qr.teacher_decided_at DESC, qr.id DESC",
+                            [$course_id, $check_qvid, $doc_id, $question_id], 0, 1
+                        );
+                        if ($approvedmeta = reset($metadatareviews)) {
+                            $qtype = $approvedmeta->question_type;
+                            $diff = $approvedmeta->difficulty;
+                            $lo = $approvedmeta->learning_objective;
+                        }
+                    }
+
                     // Evidence eligibility (Step 8D + Step 9 refinement).
                     $elig = self::evaluate_evidence_eligibility([
                         'ownership_mismatch'             => $ownership_mismatch,
@@ -847,6 +868,10 @@ class response_service {
                     assessment_service::compute_effective_assessment_status($assessment, (int)$attempt->userid);
                 }
 
+                if ($created || $updated || !$DB->record_exists('studyquestai_mastery_state',
+                        ['courseid' => $course_id, 'userid' => (int)$attempt->userid])) {
+                    mastery_service::request_refresh($course_id, (int)$attempt->userid, 'response_extraction');
+                }
                 $transaction->allow_commit();
             } catch (\Throwable $e) {
                 $transaction->rollback($e);
@@ -1595,6 +1620,7 @@ class response_service {
                     }
                 }
             }
+            mastery_service::request_course($course_id, 'evidence_reconciliation');
             $tx->allow_commit();
         } catch (\Throwable $e) {
             $tx->rollback($e);

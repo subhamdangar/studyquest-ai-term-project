@@ -6,7 +6,7 @@ import logging
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from config import GEMINI_MODEL
+from config import configured_model_chain, is_gemini_fallback_enabled, is_groq_only_mode
 from services.moodle_service import get_admin_token
 from services.generation_service import jobs, start_generation_job
 
@@ -27,7 +27,23 @@ async def health():
         get_admin_token()
     except Exception as e:
         moodle_status = str(e)
-    return {"status": "ok", "model": GEMINI_MODEL, "moodle_auth": moodle_status}
+    chain = configured_model_chain()
+    gemini_enabled = is_gemini_fallback_enabled()
+    groq_only = is_groq_only_mode()
+    active = chain[0] if chain else {"provider": "groq" if groq_only else "none", "model": None}
+    effective_order = [
+        {"provider": entry["provider"], "model": entry["model"]}
+        for entry in chain
+    ]
+    return {
+        "status": "ok",
+        **active,
+        "groq_only_mode": groq_only,
+        "gemini_fallback_enabled": gemini_enabled,
+        "gemini_fallback_status": "enabled" if gemini_enabled else "disabled",
+        "effective_provider_order": effective_order,
+        "moodle_auth": moodle_status,
+    }
 
 
 @router.post("/generate")

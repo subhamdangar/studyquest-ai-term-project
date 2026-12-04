@@ -11,7 +11,7 @@ After per-chunk analysis, a document-level **topic normalization** stage
 consolidates equivalent topic and subtopic labels across all chunks into
 a consistent hierarchy without merging genuinely different concepts.
 
-Uses the multi-provider LLM fallback chain (Gemini -> Groq GPT -> Groq Qwen).
+Uses the multi-provider LLM fallback chain from config.
 """
 
 from __future__ import annotations

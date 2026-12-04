@@ -5,6 +5,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $tasks = [
+    ['classname'=>'\\local_studyquestai\\task\\recover_adaptive','blocking'=>0,'minute'=>'*','hour'=>'*','day'=>'*','month'=>'*','dayofweek'=>'*'],
     [
         'classname'   => '\local_studyquestai\task\sync_data',
         'blocking'    => 0,
@@ -25,4 +26,6 @@ $tasks = [
         'dayofweek'   => '*',
         'disabled'    => 0,
     ],
+    ['classname' => '\\local_studyquestai\\task\\reconcile_mastery', 'blocking' => 0,
+     'minute' => '*/5', 'hour' => '*', 'day' => '*', 'month' => '*', 'dayofweek' => '*'],
 ];

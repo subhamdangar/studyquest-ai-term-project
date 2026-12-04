@@ -1,0 +1,3 @@
+/* Recommendation-specific additions; shared rules live in learning_dashboard.css. */
+.sq-recommendations .sq-priority-table{min-width:1080px}
+.sq-recommendations .sq-target-summary{margin:.7rem 0}

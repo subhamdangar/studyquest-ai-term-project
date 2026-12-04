@@ -46,7 +46,8 @@ services:
     ports:
       - "5001:5001"
     environment:
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GROQ_API_KEY
+      - GEMINI_API_KEY
     volumes:
       - ./ai_backend:/app
     restart: unless-stopped

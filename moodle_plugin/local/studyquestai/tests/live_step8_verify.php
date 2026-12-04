@@ -24,9 +24,10 @@
  *       Attempts 35, 36, 39 produce EXACTLY 30 response records and reprocessing remains 30.
  *     - Verifies Rahul (userid=4, assessment=24, quiz=74, attempts 36 & 39) & Priya
  *       (userid=5, assessment=25, quiz=75, attempt 35): scores 4/10 (35,36), 2/10 (39).
- *     - Verifies flagged question_attempt IDs 293, 297, 299, 300 in Attempt 39 slots 3,7,9,10
- *       all have flagged=1, evidence_status='pending_review', reason='flagged_for_review',
- *       and original marks/outcomes preserved (slot 3 correct, 7/9/10 incorrect).
+ *     - Flagged question_attempt IDs 293, 297, 299, 300 in Attempt 39 slots 3,7,9,10:
+ *       under Step 9I rules, ordinary flags do NOT block evidence (only unresolved formal
+ *       challenges hold evidence); once challenged & verified valid in Course 2, all 4 preserve
+ *       flagged=1, evidence_status='eligible', and original marks/outcomes (slot 3 correct, 7/9/10 incorrect).
  *     - Verifies shuffled Q424 decoding: Rahul qatt 270 (_order 1695,1696,1694,1693, answer=2)
  *       and Priya qatt 260 (_order 1694,1696,1695,1693, answer=0) -> both decode to answerid
  *       1694, text "0.4800", fraction 1.0!
@@ -68,8 +69,11 @@ require_once($CFG->dirroot . '/question/engine/lib.php');
 require_once($CFG->dirroot . '/local/studyquestai/lib.php');
 
 use local_studyquestai\local\assessment_service;
+use local_studyquestai\local\challenge_service;
 use local_studyquestai\local\question_bank_service;
+use local_studyquestai\local\question_correction_service;
 use local_studyquestai\local\quiz_mapper;
+use local_studyquestai\local\regrading_service;
 use local_studyquestai\local\response_service;
 
 function sq8_assert(bool $cond, string $msg): void {
@@ -149,6 +153,12 @@ function sq8_create_quiz_module(int $course_id, string $name): stdClass {
 
 function sq8_cleanup_course_data(int $cid): void {
     global $DB;
+    $dbman = $DB->get_manager();
+    foreach (['studyquestai_inv_jobs', 'studyquestai_regrade_items', 'studyquestai_review_audit', 'studyquestai_challenges', 'studyquestai_qreviews', 'studyquestai_review_cfg'] as $tbl) {
+        if ($dbman->table_exists(new xmldb_table($tbl))) {
+            $DB->delete_records($tbl, ['courseid' => $cid]);
+        }
+    }
     $DB->delete_records('studyquestai_responses', ['courseid' => $cid]);
     foreach ($DB->get_records('studyquestai_assessments', ['courseid' => $cid]) as $ad) {
         if (!empty($ad->quiz_cmid) && $DB->record_exists('course_modules', ['id' => $ad->quiz_cmid])) {
@@ -537,7 +547,7 @@ try {
     //   Slot 1 (Q1 v1): changes wrong ('3') -> correct ('4') BEFORE submit!
     //   Slot 2 (Q2): wrong ('Variance') -> will regrade partially/right later!
     //   Slot 3 (Q3): unanswered (gaveup)!
-    //   Slot 4 (Q4): wrong + flagged -> pending_review!
+    //   Slot 4 (Q4): wrong + ordinary flag (unchallenged) -> MUST remain eligible under Step 9I!
     //   Slot 5 (Q5): correct + quarantined -> excluded (question_quarantined), grade preserved!
     $att_fin1 = sq8_run_quiz_attempt($qz1, $stud1, 3, [
         1 => [
@@ -581,17 +591,17 @@ try {
     sq8_assert($rows1[2]->response_outcome === 'unanswered' && $rows1[2]->selected_index === null
         && $rows1[2]->evidence_status === 'excluded' && $rows1[2]->evidence_exclusion_reason === 'unanswered_response',
         'Slot 3 unanswered must be excluded cleanly without fabricated selection');
-    // Slot 4 flagged + wrong -> pending_review + original grade 0 preserved!
+    // Slot 4 ordinary flag + wrong -> flagged=1 preserved, evidence remains eligible (Step 9I.1), grade 0 preserved!
     sq8_assert((int)$rows1[3]->flagged === 1 && $rows1[3]->response_outcome === 'incorrect'
         && (float)$rows1[3]->awarded_marks === 0.0
-        && $rows1[3]->evidence_status === 'pending_review'
-        && $rows1[3]->evidence_exclusion_reason === 'flagged_for_review',
-        'Slot 4 flagged must enter pending_review while preserving grade 0');
+        && $rows1[3]->evidence_status === 'eligible'
+        && $rows1[3]->evidence_exclusion_reason === null,
+        'Slot 4 ordinary native flag must keep flagged=1 while remaining eligible evidence with grade 0 preserved');
     // Slot 5 quarantined + right -> excluded + original mark 1.0 preserved!
     sq8_assert($rows1[4]->response_outcome === 'correct' && (float)$rows1[4]->awarded_marks === 1.0
         && $rows1[4]->evidence_status === 'excluded' && $rows1[4]->evidence_exclusion_reason === 'question_quarantined',
         'Slot 5 quarantined must exclude evidence while preserving correct mark 1.0');
-    echo "[PASS] 3. Attempt filtering, exact v1 pinning, response changes, unanswered, flagged pending_review, quarantined exclusion & event observer verified\n";
+    echo "[PASS] 3. Attempt filtering, exact v1 pinning, response changes, unanswered, ordinary-flag eligibility, quarantined exclusion & event observer verified\n";
 
     // Test partial credit, regrading, mangrwrong Moodle core quirk, AND trailing non-grading step cleanly!
     $quba_re = \question_engine::load_questions_usage_by_activity($att_fin1->uniqueid);
@@ -764,10 +774,105 @@ try {
         'Student response list MUST strip correct_answer_id and correct_answer_text');
 
     $r_t_filt = sq8_http_json($rapi, [
-        'action' => 'list', 'course_id' => $course_id, 'flagged' => 1, 'evidence_status' => 'pending_review', 'token' => $tokT,
+        'action' => 'list', 'course_id' => $course_id, 'flagged' => 1, 'evidence_status' => 'eligible', 'token' => $tokT,
     ]);
     sq8_assert($r_t_filt['code'] === 200 && $r_t_filt['body']['answer_keys_included'] === true && $r_t_filt['body']['count'] === 1,
-        'Teacher flagged+pending_review filter must return matching rows with answer keys');
+        'Teacher flagged+eligible filter must return ordinary-flagged Slot 4 with answer keys');
+
+    // Verify Step 9I.1 complete matrix:
+    // - Valid graded correct answer with ordinary flag -> eligible
+    // - Explicit unresolved challenge -> pending_review (plus peer hold!)
+    // - Unanswered but formally challenged -> excluded (unanswered_response) yet reviewable
+    // - Invalidated question -> stays excluded across re-extraction
+    $qz2 = sq8_create_quiz_module($course_id, "AI Diagnostic: Step8 S2 $suffix");
+    $ctx2 = context_module::instance($qz2->coursemodule);
+    $map2 = quiz_mapper::add_questions_to_quiz($course_id, (int)$qz2->instance, (int)$qz2->coursemodule, (int)$ctx2->id, [$pq_rows[0], $pq_rows[3]]);
+    $ass2 = (object)[
+        'userid' => $stud2->id, 'courseid' => $course_id, 'folderid' => 990081,
+        'documentid' => $doc_id, 'doc_version' => 1, 'quiz_id' => (int)$qz2->instance,
+        'quiz_cmid' => (int)$qz2->coursemodule, 'assessment_type' => 'diagnostic',
+        'sequence_num' => 1, 'status' => 'available', 'requested_count' => 2,
+        'actual_count' => 2, 'shortfall' => 0, 'bank_reused_count' => 2, 'generated_count' => 0,
+        'history_status' => 'new_student', 'timecreated' => time(), 'timemodified' => time(),
+    ];
+    $ass2->id = $DB->insert_record('studyquestai_assessments', $ass2);
+    foreach ($map2['mappings'] as $idx => $mp) {
+        $src_pq = ($idx === 0) ? $pq_rows[0] : $pq_rows[3];
+        $DB->insert_record('studyquestai_assessment_questions', (object)[
+            'assessmentid'      => $ass2->id,
+            'questionid'        => (int)$src_pq['question_id'],
+            'qversionid'        => (int)$src_pq['qversion_id'],
+            'moodle_questionid' => (int)$mp['moodle_questionid'],
+            'quiz_slot_id'      => $mp['quiz_slot_id'],
+            'slot_number'       => (int)$mp['slot_number'],
+            'timecreated'       => time(),
+        ]);
+    }
+    $ans2_by_slot = [];
+    foreach ($map2['mappings'] as $mp) {
+        $ans2_by_slot[(int)$mp['slot_number']] = array_values($DB->get_records('question_answers', ['question' => $mp['moodle_questionid']], 'id ASC'));
+    }
+    $att_s2_flag = sq8_run_quiz_attempt($qz2, $stud2, 1, [
+        1 => [['choose_answerid' => (int)$ans2_by_slot[1][1]->id]], // Q1 correct + ordinary flagged!
+        2 => [['choose_answerid' => (int)$ans2_by_slot[2][0]->id]], // Q4 correct peer response!
+    ], true, false, [1]);
+    response_service::extract_attempt((int)$att_s2_flag->id);
+    $s2_slot1 = $DB->get_record('studyquestai_responses', ['quizattemptid' => $att_s2_flag->id, 'slot_number' => 1], '*', MUST_EXIST);
+    sq8_assert((int)$s2_slot1->flagged === 1 && $s2_slot1->response_outcome === 'correct' && $s2_slot1->evidence_status === 'eligible',
+        'Valid graded correct response with ordinary flag must preserve flagged=1 and remain eligible: ' . json_encode($s2_slot1));
+
+    $ch_s1_q4 = challenge_service::submit_challenge([
+        'course_id'       => $course_id,
+        'user_id'         => (int)$stud1->id,
+        'quiz_attempt_id' => (int)$att_fin1->id,
+        'slot'            => 4,
+        'reason'          => 'incorrect_answer_key',
+        'explanation'     => 'Step 8 formal challenge verification on flagged Q4.',
+    ]);
+    $s1_slot4_after = $DB->get_record('studyquestai_responses', ['quizattemptid' => $att_fin1->id, 'slot_number' => 4], '*', MUST_EXIST);
+    $s2_slot4_peer  = $DB->get_record('studyquestai_responses', ['quizattemptid' => $att_s2_flag->id, 'slot_number' => 2], '*', MUST_EXIST);
+    sq8_assert($s1_slot4_after->evidence_status === 'pending_review' && $s1_slot4_after->evidence_exclusion_reason === 'challenge_pending_review',
+        'Explicit unresolved formal challenge must hold response in pending_review');
+    sq8_assert($s2_slot4_peer->evidence_status === 'pending_review' && $s2_slot4_peer->evidence_exclusion_reason === 'challenge_pending_review',
+        'Applicable peer response on formally challenged question must move to pending_review: ' . json_encode($s2_slot4_peer));
+
+    $r_t_pend = sq8_http_json($rapi, [
+        'action' => 'list', 'course_id' => $course_id, 'flagged' => 1, 'evidence_status' => 'pending_review', 'token' => $tokT,
+    ]);
+    sq8_assert($r_t_pend['code'] === 200 && $r_t_pend['body']['count'] === 1,
+        'Teacher flagged+pending_review filter must return formally challenged flagged Slot 4');
+
+    // Unanswered Slot 3 challenged -> stays excluded (unanswered_response) yet reviewable!
+    $ch_s1_q3 = challenge_service::submit_challenge([
+        'course_id'       => $course_id,
+        'user_id'         => (int)$stud1->id,
+        'quiz_attempt_id' => (int)$att_fin1->id,
+        'slot'            => 3,
+        'reason'          => 'no_correct_option',
+        'explanation'     => 'Unanswered slot challenge verification.',
+    ]);
+    $s1_slot3_after = $DB->get_record('studyquestai_responses', ['quizattemptid' => $att_fin1->id, 'slot_number' => 3], '*', MUST_EXIST);
+    sq8_assert($s1_slot3_after->response_outcome === 'unanswered'
+        && $s1_slot3_after->evidence_status === 'excluded'
+        && $s1_slot3_after->evidence_exclusion_reason === 'unanswered_response'
+        && (int)$ch_s1_q3['qreview_id'] > 0,
+        'Unanswered formally challenged response must remain excluded from mastery while creating a valid review');
+
+    // Invalidated question (via teacher quarantine decision) stays excluded across re-extraction!
+    question_correction_service::apply_teacher_decision(
+        $course_id,
+        (int)$ch_s1_q4['qreview_id'],
+        question_correction_service::DECISION_QUARANTINE_GLOBAL,
+        (int)$teach->id,
+        [
+            'rationale'         => 'Step 8 invalidation exclusion verification.',
+            'resolution_policy' => regrading_service::POLICY_PRESERVE_EXCLUDE,
+        ]
+    );
+    response_service::extract_attempt((int)$att_fin1->id);
+    $s1_slot4_inv = $DB->get_record('studyquestai_responses', ['quizattemptid' => $att_fin1->id, 'slot_number' => 4], '*', MUST_EXIST);
+    sq8_assert($s1_slot4_inv->evidence_status === 'excluded' && $s1_slot4_inv->resolution_status === 'preserved_excluded',
+        'Approved invalidation/quarantine must stay excluded even after Step 8 re-extraction: ' . json_encode($s1_slot4_inv));
 
     // Verify FastAPI /responses proxy end-to-end against live Moodle!
     $py_url = rtrim(STUDYQUESTAI_FLASK_URL, '/') . "/responses?course_id={$course_id}";
@@ -794,6 +899,11 @@ try {
 }
 
 // =========================================================================
+// Optional isolated run preserves genuine Course 2 response rows byte-for-byte.
+if (in_array('--isolated-only', $argv ?? [], true)) {
+    echo "ALL ISOLATED STEP 8 CHECKS PASSED; Course 2 backfill intentionally not run.\n";
+    exit(0);
+}
 // PART C: Live Course 2 Verification Fixtures (Attempts 35, 36, 39, Q424, Quiz 39 Attempt 23)
 // =========================================================================
 // Snapshot initial attempts to ensure zero original Moodle attempt/quiz records are mutated.
@@ -841,7 +951,8 @@ sq8_assert((int)$r260->userid === 5 && (int)$r260->assessmentid === 25 && (int)$
     && $r260->response_outcome === 'correct' && $r260->evidence_status === 'eligible',
     'Priya Q260 shuffled answer=0 in 1694,1696,1695,1693 must decode to 1694 ("0.4800"), fraction 1.0');
 
-// Verify Attempt 35 score 4/10, Attempt 36 score 4/10, Attempt 39 score 2/10 and 4 flagged pending_review at qatt 293, 297, 299, 300!
+// Verify Attempt 35 score 4/10, Attempt 36 score 4/10, Attempt 39 score 2/10 and Attempt 39 flagged qatts [293, 297, 299, 300]
+// preserve flagged=1, original marks/outcomes, and approved Course 2 eligible status under Step 9I!
 $sum_att = static function (int $attid) use ($DB): float {
     return (float)$DB->get_field_sql('SELECT COALESCE(SUM(awarded_marks), 0) FROM {studyquestai_responses} WHERE quizattemptid = ?', [$attid]);
 };
@@ -854,8 +965,10 @@ $flagged_slots = array_map(static fn($r) => (int)$r->slot_number, array_values($
 sq8_assert($flagged_qatt_ids === [293, 297, 299, 300] && $flagged_slots === [3, 7, 9, 10],
     'Attempt 39 must have exact 4 flagged qatt IDs [293,297,299,300] at slots [3,7,9,10], got ' . json_encode($flagged_qatt_ids));
 foreach ($flagged_39 as $fr) {
-    sq8_assert($fr->evidence_status === 'pending_review' && $fr->evidence_exclusion_reason === 'flagged_for_review',
-        "Flagged qatt={$fr->questionattemptid} must be pending_review with reason flagged_for_review");
+    sq8_assert((int)$fr->flagged === 1
+        && $fr->evidence_status === 'eligible'
+        && $fr->evidence_exclusion_reason !== 'flagged_for_review',
+        "Flagged qatt={$fr->questionattemptid} must preserve flagged=1 and remain eligible (no stale flagged_for_review hold)");
 }
 
 // Now run full Course 2 backfill (including mapped historical Quiz 39 Attempt 23 -> 10 rows, and reporting unmapped attempts 11 & 14!).

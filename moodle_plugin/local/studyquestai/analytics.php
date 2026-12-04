@@ -60,6 +60,9 @@ $PAGE->set_pagelayout('standard');
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading('🤖 StudyQuest AI Analytics Dashboard');
+echo html_writer::link(new moodle_url('/local/studyquestai/mastery.php', ['courseid' => $course_id]), 'Mastery analytics', ['class' => 'btn btn-outline-primary']);
+echo html_writer::link(new moodle_url('/local/studyquestai/recommendations.php', ['courseid' => $course_id]), 'Recommendation analytics', ['class' => 'btn btn-outline-primary']);
+
 
 if ($can_manage_review) {
     $rev_cfg = \local_studyquestai\local\quiz_review_service::get_course_settings($course_id);

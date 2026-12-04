@@ -1289,6 +1289,43 @@ try {
     sq9_assert($DB->get_field('studyquestai_responses', 'evidence_status', ['id' => $resp_q8_id]) === 'pending_review',
         'Reconciliation must retain hold on formally challenged Q8!');
 
+    // Verify Dashboard UI eligibility + grouped notification copy cleanly!
+    $t_dash2 = sq9_http_request("{$wwwroot}/local/studyquestai/question_reviews.php?courseid={$cid}", $cookiesT);
+    sq9_assert($t_dash2['code'] === 200
+        && strpos($t_dash2['raw'], 'Select All Eligible Visible') !== false
+        && strpos($t_dash2['raw'], 'sqai-reviews-page') !== false
+        && strpos($t_dash2['raw'], 'Retry Selected Failed Investigations') !== false,
+        'Refined Step 9I dashboard HTML must include scoped width class, eligible selection button, and retry controls');
+
+    // Verify improved enqueue_bulk notification summary when mixing queued/resolved/ineligible reviews!
+    $mix_res = investigation_queue_service::enqueue_bulk($cid, [$qr_q1, $qr_q7, $qr_q8], (int)$teachT->id, 'manual_selected', [
+        'skip_worker_trigger' => true,
+        'dispatch_worker'     => false,
+    ]);
+    sq9_assert((int)$mix_res['queued_count'] === 0 && (int)$mix_res['skipped_count'] === 3
+        && strpos((string)($mix_res['message'] ?? ''), 'previously resolved') !== false
+        && !empty($mix_res['skip_details']),
+        'Mixed skipped enqueue_bulk must return explanatory notification & per-review skip_details: ' . json_encode($mix_res));
+
+    // Verify automatic background CLI worker drains a queued investigation without clicking Dispatch Due Jobs Now!
+    // Re-queue Q8 cleanly (reset from retry_scheduled to queued with real archived PDF Q8) and invoke trigger_async_worker with force_spawn_cli=true.
+    $DB->set_field('studyquestai_inv_jobs', 'job_status', 'queued', ['id' => $job_q8->id]);
+    $DB->set_field('studyquestai_inv_jobs', 'next_retry_at', null, ['id' => $job_q8->id]);
+    $DB->set_field('studyquestai_inv_jobs', 'attempt_count', 0, ['id' => $job_q8->id]);
+    $DB->set_field('studyquestai_qreviews', 'review_status', 'queued', ['id' => $qr_q8]);
+    investigation_queue_service::trigger_async_worker($cid, ['force_spawn_cli' => true, 'dispatch_worker' => true]);
+    $deadline_9i = time() + 45;
+    $q8_final_status = '';
+    while (time() < $deadline_9i) {
+        $q8_final_status = (string)$DB->get_field('studyquestai_qreviews', 'review_status', ['id' => $qr_q8]);
+        if ($q8_final_status === 'awaiting_teacher_approval' || $q8_final_status === 'review_failed') {
+            break;
+        }
+        sleep(2);
+    }
+    sq9_assert($q8_final_status === 'awaiting_teacher_approval',
+        "Background detached CLI worker must automatically complete Q8 to awaiting_teacher_approval without manual tick, got {$q8_final_status}");
+
     // Dry-run reconciliation on Course 2 verifies read-only safety without writing to Course 2!
     $c2_dry = response_service::reconcile_ordinary_flag_evidence(2, true, 0);
     sq9_assert(($c2_dry['status'] ?? '') === 'ok' && $c2_dry['dry_run'] === true, 'Course 2 dry-run reconciliation must succeed cleanly');

@@ -10,7 +10,7 @@ Replaces full-PDF MCQ generation with chunk-based, metadata-aware generation:
     interpretation).
   - Grounds questions and answers in the source chunk text.
   - Validates JSON structure and required fields, triggering the multi-provider
-    LLM fallback chain (Gemini -> Groq GPT -> Groq Qwen) on invalid responses.
+    LLM fallback chain from config on invalid responses.
 """
 
 from __future__ import annotations

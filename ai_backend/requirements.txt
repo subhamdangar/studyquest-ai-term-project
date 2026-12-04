@@ -1,4 +1,11 @@
+# Tested locally on Python 3.14.4 (requires Python 3.11+ with PyMuPDF and sentence-transformers).
+# Tested package versions in local venv:
+#   fastapi==0.143.2, starlette==1.8.0, uvicorn==0.54.0, pydantic,
+#   python-dotenv==1.2.4, requests==2.34.2, httpx==0.28.1,
+#   groq==1.7.0, google-genai==2.30.0, reportlab==5.0.0,
+#   PyMuPDF==1.28.2, numpy==2.5.5, sentence-transformers==6.3.0, pytest==9.1.1
 fastapi
+starlette
 uvicorn[standard]
 python-dotenv
 requests
@@ -6,6 +13,7 @@ google-genai
 groq
 reportlab
 PyMuPDF
+numpy
 pytest
 httpx
 sentence-transformers

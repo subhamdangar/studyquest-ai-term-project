@@ -205,22 +205,25 @@ class investigation_queue_service {
 
         if ($mode === 'all_pending' || $mode === 'auto') {
             if ($rv->review_status !== 'submitted') {
-                return ['eligible' => false, 'reason' => 'status_' . $rv->review_status];
+                return ['eligible' => false, 'reason' => self::map_ineligible_reason($rv->review_status)];
             }
         } elseif ($mode === 'retry_failed') {
             if ($rv->review_status !== 'review_failed') {
                 return ['eligible' => false, 'reason' => 'not_failed'];
             }
         } elseif ($mode === 'bulk_selected') {
-            $allowed = ['submitted', 'review_failed', 'deferred'];
+            $allowed = ['submitted'];
+            if (!empty($opts['allow_deferred'])) {
+                $allowed[] = 'deferred';
+            }
+            if (!empty($opts['include_failed']) || $allow_reinvestigate) {
+                $allowed[] = 'review_failed';
+            }
             if ($allow_reinvestigate) {
                 $allowed[] = 'awaiting_teacher_approval';
             }
             if (!in_array($rv->review_status, $allowed, true)) {
-                $reason = ($rv->review_status === 'awaiting_teacher_approval')
-                    ? 'already_investigated'
-                    : ('status_' . $rv->review_status);
-                return ['eligible' => false, 'reason' => $reason];
+                return ['eligible' => false, 'reason' => self::map_ineligible_reason($rv->review_status)];
             }
         }
 
@@ -237,7 +240,12 @@ class investigation_queue_service {
             );
             if (!empty($open_jobs)) {
                 $oj = reset($open_jobs);
-                return ['eligible' => false, 'reason' => 'active_job_exists', 'existing_job' => $oj];
+                return [
+                    'eligible'      => false,
+                    'reason'        => 'active_job_exists',
+                    'skip_category' => self::map_job_status_skip_category((string)$oj->job_status),
+                    'existing_job'  => $oj,
+                ];
             }
         }
 
@@ -282,11 +290,13 @@ class investigation_queue_service {
             $elig = self::assess_enqueue_eligibility($rv, $opts);
             if (!$elig['eligible']) {
                 return [
-                    'status'        => 'skipped',
-                    'qreview_id'    => $qreview_id,
-                    'reason'        => $elig['reason'],
-                    'review_status' => $rv->review_status,
-                    'job_uid'       => !empty($elig['existing_job']) ? $elig['existing_job']->job_uid : $rv->ai_job_id,
+                    'status'              => 'skipped',
+                    'qreview_id'          => $qreview_id,
+                    'reason'              => $elig['reason'],
+                    'skip_category'       => $elig['skip_category'] ?? $elig['reason'],
+                    'review_status'       => $rv->review_status,
+                    'review_status_label' => challenge_service::STATUS_LABELS[$rv->review_status] ?? $rv->review_status,
+                    'job_uid'             => !empty($elig['existing_job']) ? $elig['existing_job']->job_uid : $rv->ai_job_id,
                 ];
             }
 
@@ -431,7 +441,7 @@ class investigation_queue_service {
             self::trigger_async_worker($course_id, $opts);
         }
 
-        return [
+        $result = [
             'status'           => 'ok',
             'course_id'        => $course_id,
             'batch_uid'        => $batch_uid,
@@ -441,6 +451,182 @@ class investigation_queue_service {
             'skipped_count'    => count($skipped),
             'queued'           => $queued,
             'skipped'          => $skipped,
+        ];
+        $fmt = self::summarize_enqueue_outcome($result, (string)($opts['mode'] ?? 'bulk_selected'));
+        $result['message'] = $fmt['message'];
+        $result['skip_summary'] = $fmt['skip_summary'];
+        $result['skip_details'] = $fmt['skip_details'];
+        return $result;
+    }
+
+    /**
+     * Map an ineligible review_status to a specific semantic reason code.
+     */
+    protected static function map_ineligible_reason(string $review_status): string {
+        switch ($review_status) {
+            case 'awaiting_teacher_approval':
+                return 'already_investigated';
+            case 'queued':
+                return 'already_queued';
+            case 'ai_review_in_progress':
+                return 'investigation_running';
+            case 'retry_scheduled':
+                return 'retry_scheduled';
+            case 'review_failed':
+                return 'failed_use_retry';
+            case 'deferred':
+                return 'status_deferred';
+            default:
+                return 'status_' . $review_status;
+        }
+    }
+
+    /**
+     * Map an open job_status to a human skip category.
+     */
+    protected static function map_job_status_skip_category(string $job_status): string {
+        if ($job_status === self::JOB_STATUS_RUNNING) {
+            return 'investigation_running';
+        }
+        if ($job_status === self::JOB_STATUS_RETRY_SCHEDULED) {
+            return 'retry_scheduled';
+        }
+        return 'already_queued';
+    }
+
+    /**
+     * Build clear, user-friendly bulk queue notification copy & categorized per-review explanations
+     * (never exposes stack traces, API keys, Moodle tokens, or auth secrets).
+     */
+    public static function summarize_enqueue_outcome(array $res, string $mode = 'bulk_selected'): array {
+        $qcnt = (int)($res['queued_count'] ?? 0);
+        $skipped = (array)($res['skipped'] ?? []);
+        $scnt = count($skipped);
+
+        $cat_counts = [
+            'already_resolved'         => 0,
+            'already_queued'           => 0,
+            'investigation_running'    => 0,
+            'retry_scheduled'          => 0,
+            'already_investigated'     => 0,
+            'failed_use_retry'         => 0,
+            'ineligible'               => 0,
+            'submission_error'         => 0,
+        ];
+        $details = [];
+
+        $reason_labels = [
+            'already_resolved'               => 'Previously resolved',
+            'already_queued'                 => 'Already queued',
+            'investigation_running'          => 'Currently running',
+            'retry_scheduled'                => 'Retry already scheduled',
+            'already_investigated'           => 'Awaiting teacher approval',
+            'failed_use_retry'               => 'Failed investigation (use Retry Failed control)',
+            'status_deferred'                => 'Deferred pending further evidence',
+            'not_failed'                     => 'Not in failed state',
+            'cross_course_forbidden'         => 'Ineligible (belongs to another course)',
+            'not_found'                      => 'Ineligible (review record not found)',
+            'missing_archived_document_record' => 'Ineligible (archived PDF source missing)',
+        ];
+
+        foreach ($skipped as $item) {
+            $rid = (int)($item['qreview_id'] ?? 0);
+            $cat = (string)($item['skip_category'] ?? ($item['reason'] ?? 'ineligible'));
+            if ($cat === 'active_job_exists') {
+                $cat = 'already_queued';
+            }
+            $st_lbl = (string)($item['review_status_label'] ?? '');
+
+            if ($cat === 'already_resolved') {
+                $cat_counts['already_resolved']++;
+                $lbl = 'Already resolved' . ($st_lbl !== '' ? " ({$st_lbl})" : '');
+            } elseif ($cat === 'already_queued' || $cat === 'status_queued') {
+                $cat_counts['already_queued']++;
+                $lbl = 'Already queued for investigation';
+            } elseif ($cat === 'investigation_running' || $cat === 'status_ai_review_in_progress') {
+                $cat_counts['investigation_running']++;
+                $lbl = 'Investigation already running';
+            } elseif ($cat === 'retry_scheduled' || $cat === 'status_retry_scheduled') {
+                $cat_counts['retry_scheduled']++;
+                $lbl = 'Retry already scheduled';
+            } elseif ($cat === 'already_investigated') {
+                $cat_counts['already_investigated']++;
+                $lbl = 'Already investigated (awaiting teacher approval)';
+            } elseif ($cat === 'failed_use_retry') {
+                $cat_counts['failed_use_retry']++;
+                $lbl = 'Failed earlier — use Retry Selected Failed Investigations';
+            } elseif (isset($reason_labels[$cat])) {
+                $cat_counts['ineligible']++;
+                $lbl = $reason_labels[$cat];
+            } else {
+                // Sanitize unknown errors cleanly without exposing tokens/paths.
+                $cat_counts['submission_error']++;
+                $lbl = 'Ineligible or could not be queued';
+            }
+
+            $details[] = [
+                'qreview_id' => $rid,
+                'category'   => $cat,
+                'explanation'=> $lbl,
+            ];
+        }
+
+        $plural = static function (int $n, string $singular, string $plural_word): string {
+            return $n . ' ' . ($n === 1 ? $singular : $plural_word);
+        };
+
+        $skip_parts = [];
+        if ($cat_counts['already_resolved'] > 0) {
+            $skip_parts[] = $plural($cat_counts['already_resolved'], 'previously resolved review', 'previously resolved reviews');
+        }
+        if ($cat_counts['already_queued'] > 0) {
+            $skip_parts[] = $plural($cat_counts['already_queued'], 'already queued review', 'already queued reviews');
+        }
+        if ($cat_counts['investigation_running'] > 0) {
+            $skip_parts[] = $plural($cat_counts['investigation_running'], 'currently running investigation', 'currently running investigations');
+        }
+        if ($cat_counts['retry_scheduled'] > 0) {
+            $skip_parts[] = $plural($cat_counts['retry_scheduled'], 'scheduled retry', 'scheduled retries');
+        }
+        if ($cat_counts['already_investigated'] > 0) {
+            $skip_parts[] = $plural($cat_counts['already_investigated'], 'review awaiting teacher approval', 'reviews awaiting teacher approval');
+        }
+        if ($cat_counts['failed_use_retry'] > 0) {
+            $skip_parts[] = $plural($cat_counts['failed_use_retry'], 'failed review (use Retry Failed)', 'failed reviews (use Retry Failed)');
+        }
+        if ($cat_counts['ineligible'] > 0) {
+            $skip_parts[] = $plural($cat_counts['ineligible'], 'ineligible review', 'ineligible reviews');
+        }
+        if ($cat_counts['submission_error'] > 0) {
+            $skip_parts[] = $plural($cat_counts['submission_error'], 'submission error', 'submission errors');
+        }
+
+        if ($qcnt > 0) {
+            $action_word = ($mode === 'retry_failed') ? 'retry investigation' : 'investigation';
+            $action_plural = ($mode === 'retry_failed') ? 'retry investigations' : 'investigations';
+            $verb = ($qcnt === 1) ? 'was' : 'were';
+            $msg = $plural($qcnt, $action_word, $action_plural) . " {$verb} queued successfully.";
+            if ($scnt > 0 && !empty($skip_parts)) {
+                $msg .= ' Skipped ' . implode(', ', $skip_parts) . '.';
+            }
+        } else {
+            if ($scnt === 0) {
+                $msg = ($mode === 'retry_failed')
+                    ? 'No failed investigations were queued because none were selected or eligible.'
+                    : 'No pending investigations are currently eligible to queue.';
+            } elseif ($cat_counts['already_resolved'] === $scnt) {
+                $msg = 'No new investigations were queued because the selected '
+                    . ($scnt === 1 ? 'review has' : 'reviews have')
+                    . ' already been resolved.';
+            } else {
+                $msg = 'No new investigations were queued. Skipped ' . implode(', ', $skip_parts) . '.';
+            }
+        }
+
+        return [
+            'message'      => $msg,
+            'skip_summary' => $cat_counts,
+            'skip_details' => $details,
         ];
     }
 

@@ -744,5 +744,39 @@ function xmldb_local_studyquestai_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2024010700, 'local', 'studyquestai');
     }
 
+    if ($oldversion < 2026112900) {
+        // Load the same XMLDB definitions used by clean installation.
+        $file = new xmldb_file(__DIR__ . '/install.xml');
+        if (!$file->loadXMLStructure()) { throw new moodle_exception('ddlxmlfileerror'); }
+        foreach ($file->getStructure()->getTables() as $table) {
+            if (strpos($table->getName(), 'studyquestai_mastery') === 0 && !$dbman->table_exists($table)) {
+                $dbman->create_table($table);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026112900, 'local', 'studyquestai');
+    }
+
+    if ($oldversion < 2026112901) {
+        $file = new xmldb_file(__DIR__ . '/install.xml');
+        if (!$file->loadXMLStructure()) { throw new moodle_exception('ddlxmlfileerror'); }
+        foreach ($file->getStructure()->getTables() as $table) {
+            if ($table->getName() === 'studyquestai_recommendations' && !$dbman->table_exists($table)) {
+                $dbman->create_table($table);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026112901, 'local', 'studyquestai');
+    }
+
+    if ($oldversion < 2026112902) {
+        $file = new xmldb_file(__DIR__ . '/install.xml');
+        if (!$file->loadXMLStructure()) { throw new moodle_exception('ddlxmlfileerror'); }
+        foreach ($file->getStructure()->getTables() as $table) {
+            if (in_array($table->getName(), ['studyquestai_source_support','studyquestai_adaptive_jobs']) && !$dbman->table_exists($table)) {
+                $dbman->create_table($table);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026112902, 'local', 'studyquestai');
+    }
+
     return true;
 }

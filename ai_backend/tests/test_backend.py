@@ -375,19 +375,18 @@ class TestTopicService:
     @patch("services.llm_service._call_groq")
     @patch("services.llm_service._call_gemini")
     def test_fallback_triggered_on_invalid_first_response(self, mock_gemini, mock_groq):
-        """When Gemini returns an invalid response, fallback chain tries Groq."""
+        """When Qwen returns an invalid response, GPT-OSS validates the next response."""
         from services.topic_service import analyze_chunk
         from services.pdf_service import TextChunk
 
-        # Gemini returns missing fields (invalid)
-        mock_gemini.return_value = json.dumps({"topic": "Only Topic"})
-        # Groq returns a fully valid response
-        mock_groq.return_value = json.dumps({
+        invalid = json.dumps({"topic": "Only Topic"})
+        valid = json.dumps({
             "topic": "Data Structures",
             "subtopic": "Queues",
             "learning_objective": "Implement circular queue.",
             "question_types": ["application", "conceptual"],
         })
+        mock_groq.side_effect = [invalid, valid]
 
         chunk = TextChunk(text="Queue implementation details...", pages=[1], chunk_index=0)
         res = analyze_chunk(chunk)
@@ -395,9 +394,8 @@ class TestTopicService:
         assert res.topic == "Data Structures"
         assert res.subtopic == "Queues"
         assert res.question_types == ["application", "conceptual"]
-        # Both were called
-        mock_gemini.assert_called_once()
-        mock_groq.assert_called_once()
+        mock_gemini.assert_not_called()
+        assert [c.args[1] for c in mock_groq.call_args_list] == ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"]
 
     @patch("services.topic_service.generate_with_fallback")
     def test_analyze_chunks_batch(self, mock_llm):
@@ -746,16 +744,15 @@ class TestMcqService:
             )
         ]
 
-        # Gemini returns invalid MCQ JSON (ineligible question_type + wrong count)
-        mock_gemini.return_value = json.dumps({"questions": [{"question": "Bad"}]})
-        # Groq returns valid JSON
-        mock_groq.return_value = self._make_llm_questions(2, ["conceptual"])
+        invalid = json.dumps({"questions": [{"question": "Bad"}]})
+        valid = self._make_llm_questions(2, ["conceptual"])
+        mock_groq.side_effect = [invalid, valid]
 
         result = generate_mcqs(chunks, analyses, num_questions=2)
         assert len(result) == 2
         assert result[0]["topic"] == "Data Structures"
-        mock_gemini.assert_called_once()
-        mock_groq.assert_called_once()
+        mock_gemini.assert_not_called()
+        assert [c.args[1] for c in mock_groq.call_args_list] == ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"]
 
     def test_generate_mcqs_rejects_invalid_count_or_empty_inputs(self):
         from services.mcq_service import generate_mcqs
@@ -781,56 +778,46 @@ class TestNotesService:
 
 
 class TestLlmService:
-    """Test the LLM wrapper (mock the Gemini client)."""
+    @patch("services.llm_service._call_gemini")
+    @patch("services.llm_service._call_groq", return_value="Generated text")
+    def test_generate_with_llm_basic(self, groq, gemini):
+        from services.llm_service import generate_with_llm
+        assert generate_with_llm("test prompt") == "Generated text"
+        assert groq.call_args.args[1] == "qwen/qwen3.8-27b"
+        gemini.assert_not_called()
 
     @patch("services.llm_service._gemini_client")
-    def test_generate_with_llm_basic(self, mock_client):
-        from services.llm_service import generate_with_llm
-
-        mock_resp = MagicMock()
-        mock_resp.text = "Generated text"
-        mock_client.models.generate_content.return_value = mock_resp
-
-        result = generate_with_llm("test prompt")
-        assert result == "Generated text"
-
-    @patch("services.llm_service._gemini_client")
-    def test_generate_with_llm_empty_response(self, mock_client):
-        from services.llm_service import generate_with_llm
-
-        mock_resp = MagicMock()
-        mock_resp.text = ""
-        mock_client.models.generate_content.return_value = mock_resp
-
+    def test_gemini_adapter_rejects_empty_response(self, client):
+        from services.llm_service import _call_gemini
+        client.models.generate_content.return_value.text = ""
         with pytest.raises(RuntimeError, match="empty response"):
-            generate_with_llm("test prompt")
+            _call_gemini("test prompt", "fixture")
 
 
 class TestLlmFallback:
-    """Test the multi-provider fallback chain."""
-
-    @patch("services.llm_service._call_gemini")
-    def test_fallback_gemini_succeeds(self, mock_gemini):
-        from services.llm_service import generate_with_fallback
-
-        mock_gemini.return_value = "Gemini response"
-        result = generate_with_fallback("test prompt")
-        assert result == "Gemini response"
-        mock_gemini.assert_called_once()
+    """Exercise the default chain through both public entry points."""
 
     @patch("services.llm_service._call_groq")
     @patch("services.llm_service._call_gemini")
-    def test_fallback_gemini_fails_groq_succeeds(self, mock_gemini, mock_groq):
+    def test_second_groq_model_recovers(self, gemini, groq):
         from services.llm_service import generate_with_fallback
+        groq.side_effect = [RuntimeError("model unavailable"), "valid"]
+        assert generate_with_fallback("test prompt") == "valid"
+        assert [c.args[1] for c in groq.call_args_list] == ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"]
+        gemini.assert_not_called()
 
-        mock_gemini.side_effect = RuntimeError("Gemini quota exceeded")
-        mock_groq.return_value = "Groq response"
-
-        result = generate_with_fallback("test prompt")
-        assert result == "Groq response"
-        assert mock_gemini.call_count == 1
-        # Groq is called for the first Groq model in the chain
-        assert mock_groq.call_count >= 1
+    @patch("services.llm_service._call_groq")
+    @patch("services.llm_service._call_gemini")
+    def test_final_gemini_fallback(self, gemini, groq, monkeypatch):
+        import config
+        from services.llm_service import generate_with_fallback, reset_provider_states
+        reset_provider_states()
+        monkeypatch.setattr(config, "GROQ_ONLY_MODE", False)
+        groq.side_effect = RuntimeError("model unavailable")
+        gemini.return_value = "valid"
+        assert generate_with_fallback("test prompt") == "valid"
+        assert [c.args[1] for c in groq.call_args_list] == ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"]
+        assert gemini.call_args.args[1] == "gemini-3.5-flash-lite"
 
     @patch("services.llm_service._call_groq")
     @patch("services.llm_service._call_gemini")
@@ -2703,13 +2690,14 @@ class TestQuestionValidation:
         chunks, analyses = self._chunks_and_analyses()
         mcq = self._valid_gini_mcq(correct=2)
 
-        mock_gemini.return_value = '{"bad": "schema"}'
-        mock_groq.return_value = self._semantic_json(solved_answer_index=2, decision="accept")
+        invalid = '{"bad": "schema"}'
+        valid = self._semantic_json(solved_answer_index=2, decision="accept")
+        mock_groq.side_effect = [invalid, valid]
 
         res = validate_question_semantics(mcq, chunks[0], analyses[0])
         assert res.decision == "accept"
-        mock_gemini.assert_called_once()
-        mock_groq.assert_called_once()
+        mock_gemini.assert_not_called()
+        assert [c.args[1] for c in mock_groq.call_args_list] == ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"]
 
     @patch("services.question_validation_service.generate_with_fallback")
     def test_4b_provider_failure_rejects_question_safely(self, mock_val_llm):
@@ -5049,9 +5037,8 @@ class TestStep9DReevaluationService:
              patch("services.llm_service._call_groq") as mock_groq, \
              patch("services.llm_service._groq_client", new=object()), \
              patch("services.llm_service.time.sleep", return_value=None):
-            # Primary gemini returns malformed JSON twice, fallback groq times out once then succeeds
-            mock_gem.side_effect = ["not json {", "still broken"]
-            mock_groq.side_effect = [TimeoutError("transient timeout"), '{"ok": true}']
+            # Qwen returns malformed JSON. GPT-OSS times out once and then succeeds.
+            mock_groq.side_effect = ["not json {", TimeoutError("transient timeout"), '{"ok": true}']
 
             txt, provider, model = generate_with_fallback_meta(
                 "test prompt",
@@ -5060,7 +5047,8 @@ class TestStep9DReevaluationService:
             )
             assert json.loads(txt) == {"ok": True}
             assert provider == "groq"
-            assert model
+            assert model == "openai/gpt-oss-120b"
+            mock_gem.assert_not_called()
 
     def test_metadata_explanation_defect_and_out_of_scope_grounding(self):
         from services.reevaluation_service import investigate_question_review

@@ -767,6 +767,7 @@ class challenge_service {
                     ],
                 ]);
 
+                mastery_service::request_course($course_id, 'formal_challenge');
                 $tx->allow_commit();
             } catch (\Throwable $txe) {
                 $tx->rollback($txe);
@@ -882,6 +883,7 @@ class challenge_service {
 
             // Re-run Step 8 extraction idempotently so Step 8 evidence rules evaluate cleanly
             // (releasing ordinary flag to `eligible` if answered/graded/active, keeping `excluded` if unanswered/quarantined/active hold).
+            mastery_service::request_course($course_id, 'flag_resolution');
             $tx->allow_commit();
         } catch (\Throwable $e) {
             $tx->rollback($e);
@@ -1157,7 +1159,7 @@ class challenge_service {
 
             $lj = $jobs_map[(int)$rv->id] ?? null;
             $has_open_job = $lj && in_array($lj->job_status, ['queued', 'running', 'retry_scheduled'], true);
-            if (!$has_open_job && in_array($st, ['submitted', 'review_failed', 'deferred'], true)) {
+            if (!$has_open_job && $st === 'submitted') {
                 $counts['eligible_to_queue']++;
             }
         }
@@ -1366,8 +1368,17 @@ class challenge_service {
         foreach ($rows as $r) {
             $lj = $jobs_map[(int)$r->id] ?? null;
             $has_open_job = $lj && in_array($lj->job_status, ['queued', 'running', 'retry_scheduled'], true);
-            $queue_eligible = !$has_open_job && in_array($r->review_status, ['submitted', 'review_failed', 'deferred'], true);
+            $queue_eligible = !$has_open_job && ($r->review_status === 'submitted');
             $retry_eligible = !$has_open_job && ($r->review_status === 'review_failed');
+            $raw_reasons = json_decode((string)$r->reported_reasons_json, true) ?: [];
+            $reason_labels = [];
+            foreach ($raw_reasons as $rkey => $rcnt) {
+                $reason_labels[$rkey] = [
+                    'code'  => $rkey,
+                    'label' => self::ALL_STORED_REASONS[$rkey] ?? ucwords(str_replace('_', ' ', (string)$rkey)),
+                    'count' => (int)$rcnt,
+                ];
+            }
 
             $items[] = [
                 'qreview_id'             => (int)$r->id,
@@ -1392,7 +1403,8 @@ class challenge_service {
                 'status_label'           => self::STATUS_LABELS[$r->review_status] ?? $r->review_status,
                 'challenge_count'        => (int)$r->challenge_count,
                 'distinct_student_count' => (int)$r->distinct_student_count,
-                'reported_reasons'       => json_decode((string)$r->reported_reasons_json, true) ?: [],
+                'reported_reasons'       => $raw_reasons,
+                'reported_reason_labels' => $reason_labels,
                 'priority_score'         => (float)$r->priority_score,
                 'ai_job_id'              => $r->ai_job_id,
                 'ai_verdict'             => $r->ai_verdict,

@@ -201,6 +201,7 @@ def validate_question_rules(
     mcq: dict[str, Any],
     chunk_by_id: dict[int, TextChunk],
     analysis_by_id: dict[int, ChunkAnalysis],
+    allow_topic_only: bool = False,
 ) -> RuleValidationResult:
     """
     Validate an MCQ's structural integrity and alignment with source chunk
@@ -287,7 +288,7 @@ def validate_question_rules(
     subtopic = mcq.get("subtopic")
     if (
         not isinstance(subtopic, str)
-        or not subtopic.strip()
+        or (not subtopic.strip() and not (allow_topic_only and analysis.subtopic == ""))
         or subtopic.strip() != analysis.subtopic
     ):
         issues.append(
